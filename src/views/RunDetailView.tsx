@@ -7,6 +7,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  Film,
   Flame,
   Layers,
   Mountain,
@@ -24,7 +25,7 @@ import { LayerPicker } from '../components/LayerPicker';
 import { OfflineRegionModal } from '../components/OfflineRegionModal';
 import { ElevationPaceChart } from '../components/ElevationPaceChart';
 import { PostRunStoryModal } from '../components/PostRunStoryModal';
-import { computeRunInsights } from '../lib/analytics';
+import { computeRunInsights, exportReplayVideo } from '../lib/analytics';
 import {
   distanceUnitLabel,
   elevationUnitLabel,
@@ -71,7 +72,27 @@ export function RunDetailView({
   const [layerOpen, setLayerOpen] = useState(false);
   const [offlineOpen, setOfflineOpen] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
+  const [renderingVideo, setRenderingVideo] = useState(false);
+  const [videoPct, setVideoPct] = useState(0);
   const insights = useMemo(() => computeRunInsights(run, allRuns), [run, allRuns]);
+
+  const handleDownloadReplayVideo = async () => {
+    setRenderingVideo(true);
+    setVideoPct(0);
+    try {
+      const { blob, ext } = await exportReplayVideo(run, settings.units, insights, setVideoPct);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `stridesolo-replay-${safeSlug}.${ext}`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch {
+      // fallback silently if MediaRecorder unsupported
+    } finally {
+      setRenderingVideo(false);
+    }
+  };
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(2);
   const [chaseCamera, setChaseCamera] = useState(true);
@@ -329,13 +350,22 @@ export function RunDetailView({
                 {run.name}
               </h1>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               <button
                 onClick={() => setStoryOpen(true)}
                 className="flex-1 sm:flex-initial h-10 sm:h-9 px-3.5 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-[11px] font-mono-num font-bold flex items-center justify-center gap-1.5 shadow"
               >
                 <Share2 className="w-3.5 h-3.5" />
-                Story
+                Templates
+              </button>
+              <button
+                onClick={() => void handleDownloadReplayVideo()}
+                disabled={renderingVideo}
+                className="flex-1 sm:flex-initial h-10 sm:h-9 px-3 rounded-xl bg-[var(--volt)]/15 border border-[var(--volt)]/45 text-[var(--volt)] text-[11px] font-mono-num font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
+                title="Download 9:16 animated replay video"
+              >
+                <Film className="w-3.5 h-3.5" />
+                {renderingVideo ? `${videoPct}%` : 'Video'}
               </button>
               <button
                 onClick={() => downloadTextFile(`${safeSlug}.gpx`, exportRunToGpx(run, false), 'application/gpx+xml')}

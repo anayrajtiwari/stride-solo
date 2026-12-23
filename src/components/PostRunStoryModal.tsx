@@ -1,18 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Award, Download, Flame, Play, Share2, ShieldCheck, X } from 'lucide-react';
+import { Award, Download, Film, Play, Share2, X } from 'lucide-react';
 import type { AppSettings, RunRecord } from '../types';
-import { computeRunInsights, renderShareStoryPng } from '../lib/analytics';
+import {
+  computeRunInsights,
+  drawStoryTemplate,
+  exportReplayVideo,
+  renderShareStoryPng,
+  STORY_TEMPLATES,
+  type StoryTemplateId,
+} from '../lib/analytics';
 import {
   distanceUnitLabel,
-  elevationUnitLabel,
   formatDistance,
-  formatDuration,
-  formatElevation,
   formatPace,
-  formatSpeed,
   paceUnitLabel,
-  speedUnitLabel,
 } from '../lib/format';
 
 interface PostRunStoryModalProps {
@@ -25,24 +27,6 @@ interface PostRunStoryModalProps {
   onOpenReplay?: () => void;
 }
 
-function useCountUp(target: number, active: boolean, durationMs = 950): number {
-  const [val, setVal] = useState(0);
-  useEffect(() => {
-    if (!active) return;
-    let raf = 0;
-    const start = performance.now();
-    const step = (now: number) => {
-      const t = Math.min(1, (now - start) / durationMs);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setVal(target * eased);
-      if (t < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [target, active, durationMs]);
-  return val;
-}
-
 export function PostRunStoryModal({
   open,
   run,
@@ -52,50 +36,32 @@ export function PostRunStoryModal({
   onClose,
   onOpenReplay,
 }: PostRunStoryModalProps) {
-  const [exporting, setExporting] = useState(false);
+  const [template, setTemplate] = useState<StoryTemplateId>('carbon');
+  const [exportingPng, setExportingPng] = useState(false);
+  const [renderingVideo, setRenderingVideo] = useState(false);
+  const [videoPct, setVideoPct] = useState(0);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
   const insights = useMemo(() => computeRunInsights(run, allRuns), [run, allRuns]);
+  const activeMeta = STORY_TEMPLATES.find((t) => t.id === template) ?? STORY_TEMPLATES[0];
 
-  const animDist = useCountUp(run.distanceM, open, 1000);
-  const animTime = useCountUp(run.durationS, open, 950);
-  const animEle = useCountUp(run.eleGainM, open, 1100);
-  const animEffort = useCountUp(insights.effortScore, open, 1200);
+  // Redraw crisp 9:16 live preview whenever template or run changes
+  useEffect(() => {
+    if (!open || !previewCanvasRef.current) return;
+    drawStoryTemplate(previewCanvasRef.current, run, settings.units, insights, template);
+  }, [open, run, settings.units, insights, template]);
 
-  const svgPath = useMemo(() => {
-    const pts = run.filteredTrack;
-    if (pts.length < 2) return null;
-    let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
-    for (const p of pts) {
-      if (p.lat < minLat) minLat = p.lat;
-      if (p.lat > maxLat) maxLat = p.lat;
-      if (p.lon < minLon) minLon = p.lon;
-      if (p.lon > maxLon) maxLon = p.lon;
-    }
-    const latSpan = Math.max(0.0002, maxLat - minLat);
-    const lonSpan = Math.max(0.0002, maxLon - minLon);
-    const pad = 18;
-    const w = 320;
-    const h = 190;
-    const scale = Math.min((w - pad * 2) / lonSpan, (h - pad * 2) / latSpan);
-    const ox = (w - lonSpan * scale) / 2;
-    const oy = (h - latSpan * scale) / 2;
+  const slug = run.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'session';
 
-    const d = pts
-      .filter((_, idx) => idx === 0 || idx === pts.length - 1 || idx % Math.max(1, Math.floor(pts.length / 100)) === 0)
-      .map((p, i) => {
-        const x = ox + (p.lon - minLon) * scale;
-        const y = h - (oy + (p.lat - minLat) * scale);
-        return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
-      })
-      .join(' ');
-    return { d, w, h };
-  }, [run.filteredTrack]);
-
-  const handleExport = async (tryShare: boolean) => {
-    setExporting(true);
+  const handleExportPng = async (tryShare: boolean) => {
+    setExportingPng(true);
+    setErrorMsg(null);
     try {
-      const blob = await renderShareStoryPng(run, settings.units, insights);
+      const blob = await renderShareStoryPng(run, settings.units, insights, template);
       if (!blob) return;
-      const file = new File([blob], `stridesolo-${run.id}.png`, { type: 'image/png' });
+      const filename = `stridesolo-${slug}-${template}.png`;
+      const file = new File([blob], filename, { type: 'image/png' });
       if (tryShare && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           files: [file],
@@ -106,14 +72,33 @@ export function PostRunStoryModal({
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `stridesolo-${run.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'run'}.png`;
+        a.download = filename;
         a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setTimeout(() => URL.revokeObjectURL(url), 1200);
       }
     } catch {
-      // user canceled share sheet
+      // user canceled share
     } finally {
-      setExporting(false);
+      setExportingPng(false);
+    }
+  };
+
+  const handleDownloadVideo = async () => {
+    setRenderingVideo(true);
+    setVideoPct(0);
+    setErrorMsg(null);
+    try {
+      const { blob, ext } = await exportReplayVideo(run, settings.units, insights, setVideoPct);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `stridesolo-replay-${slug}.${ext}`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to export video.');
+    } finally {
+      setRenderingVideo(false);
     }
   };
 
@@ -124,193 +109,176 @@ export function PostRunStoryModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#040507]/88 backdrop-blur-xl p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#040507]/90 backdrop-blur-xl p-3 sm:p-4"
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.92, y: 24 }}
+            initial={{ opacity: 0, scale: 0.94, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: 18 }}
+            exit={{ opacity: 0, scale: 0.95, y: 16 }}
             transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-            className="relative w-full max-w-md max-h-[92vh] rounded-[32px] hud-glass overflow-hidden flex flex-col"
+            className="relative w-full max-w-md max-h-[94vh] rounded-[28px] hud-glass overflow-hidden flex flex-col"
           >
-            {/* Ambient radial glow */}
-            <div className="pointer-events-none absolute -top-20 -right-16 w-64 h-64 rounded-full bg-[var(--primary)]/25 blur-3xl" />
-            <div className="pointer-events-none absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-[var(--emerald)]/15 blur-3xl" />
-
-            <div className="relative z-10 px-5 pt-5 pb-3 flex items-start justify-between">
-              <div>
-                <div className="text-[10px] font-mono-num uppercase tracking-[0.26em] text-[var(--volt)] font-bold">
-                  {isJustFinished ? 'SESSION LOCKED // COMPLETE' : 'RUN RECAP // STORY'}
+            {/* Header */}
+            <div className="px-4 pt-4 pb-2.5 flex items-start justify-between border-b border-[var(--border)]">
+              <div className="min-w-0">
+                <div className="text-[10px] font-mono-num uppercase tracking-[0.22em] text-[var(--volt)] font-bold">
+                  {isJustFinished ? 'SESSION SAVED // STUDIO' : 'REELS & STORY STUDIO'}
                 </div>
-                <h2 className="font-display text-3xl font-black italic uppercase tracking-tight leading-none mt-1">
+                <h2 className="font-display text-2xl font-black italic uppercase tracking-tight leading-none mt-0.5 truncate">
                   {run.name}
                 </h2>
               </div>
               <button
                 onClick={onClose}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 transition-colors"
-                aria-label="Close recap"
+                disabled={renderingVideo}
+                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 disabled:opacity-40"
+                aria-label="Close studio"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="relative z-10 px-5 pb-5 scroll-area flex flex-col gap-4">
-              {/* Self-Drawing Route Canvas */}
-              {svgPath && (
-                <div className="rounded-2xl bg-[#07090d]/90 border border-[var(--border-strong)] p-3 relative overflow-hidden">
-                  <svg viewBox={`0 0 ${svgPath.w} ${svgPath.h}`} className="w-full h-40">
-                    <defs>
-                      <linearGradient id="storyRouteGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-                        <stop offset="0%" stopColor="#00e58f" />
-                        <stop offset="50%" stopColor="#ff4500" />
-                        <stop offset="100%" stopColor="#c8ff00" />
-                      </linearGradient>
-                    </defs>
-                    <motion.path
-                      d={svgPath.d}
-                      fill="none"
-                      stroke="rgba(255,69,0,0.28)"
-                      strokeWidth="12"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      initial={{ pathLength: 0 }}
-                      animate={{ pathLength: 1 }}
-                      transition={{ duration: 1.4, ease: [0.16, 1, 0.3, 1] }}
-                    />
-                    <motion.path
-                      d={svgPath.d}
-                      fill="none"
-                      stroke="url(#storyRouteGrad)"
-                      strokeWidth="4.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      initial={{ pathLength: 0 }}
-                      animate={{ pathLength: 1 }}
-                      transition={{ duration: 1.4, ease: [0.16, 1, 0.3, 1] }}
-                    />
-                  </svg>
-                  <div className="absolute bottom-2.5 right-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/70 text-[10px] font-mono-num text-[var(--emerald)]">
-                    <ShieldCheck className="w-3 h-3" />
-                    {run.accuracyStats.confidenceScore}% LOCK
-                  </div>
-                </div>
-              )}
-
-              {/* Animated Rolling Counter Hero */}
-              <div className="text-center py-1">
-                <div className="text-[10px] font-mono-num uppercase tracking-[0.24em] text-[var(--muted-foreground)]">
-                  Total Distance ({distanceUnitLabel(settings.units)})
-                </div>
-                <div className="font-display text-7xl font-black italic leading-[0.88] text-[var(--primary)] mt-1">
-                  {formatDistance(animDist, settings.units)}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-4 gap-2 text-center">
-                {[
-                  { label: 'PACE', val: formatPace(run.avgPaceSecPerKm, settings.units) },
-                  { label: 'TIME', val: formatDuration(animTime) },
-                  { label: 'CLIMB', val: `+${formatElevation(animEle, settings.units)}` },
-                  { label: 'EFFORT', val: String(Math.round(animEffort)), volt: true },
-                ].map((stat) => (
-                  <div key={stat.label} className="rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] py-2.5 px-1">
-                    <div className="text-[8px] font-mono-num tracking-widest text-[var(--muted-foreground)]">
-                      {stat.label}
-                    </div>
-                    <div className={`font-display text-2xl font-black italic leading-tight mt-0.5 ${stat.volt ? 'text-[var(--volt)]' : ''}`}>
-                      {stat.val}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex items-center justify-around text-[10px] font-mono-num text-[var(--muted-foreground)]">
-                <span>MAX {formatSpeed(insights.maxSpeedMs, settings.units)} {speedUnitLabel(settings.units).toUpperCase()}</span>
-                <span>·</span>
-                <span>{run.calories} KCAL</span>
-                <span>·</span>
-                <span>{insights.consistencyPct}% EVEN</span>
-              </div>
-
-              {/* Pace Zone Bar */}
-              <div>
-                <div className="flex items-center justify-between text-[10px] font-mono-num text-[var(--muted-foreground)] mb-1.5">
-                  <span className="flex items-center gap-1"><Flame className="w-3 h-3 text-[var(--primary)]" /> EFFORT ZONES</span>
-                  <span>GRADE {insights.avgGradePct}%</span>
-                </div>
-                <div className="h-3 rounded-full overflow-hidden flex gap-0.5 bg-white/5">
-                  {insights.zones.map((z) =>
-                    z.pct > 0 ? (
-                      <motion.div
-                        key={z.id}
-                        initial={{ scaleX: 0 }}
-                        animate={{ scaleX: 1 }}
-                        transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-                        style={{ width: `${z.pct}%`, background: z.color, transformOrigin: 'left' }}
-                        title={`${z.label}: ${z.pct}%`}
-                      />
-                    ) : null
+            <div className="p-4 scroll-area flex flex-col gap-3">
+              {/* Live 9:16 Preview (checkerboard behind transparent overlays!) */}
+              <div className="flex justify-center">
+                <div
+                  className="relative w-[228px] aspect-[9/16] rounded-2xl overflow-hidden border border-[var(--border-strong)] shadow-2xl"
+                  style={
+                    activeMeta.isTransparent
+                      ? {
+                          backgroundImage:
+                            'linear-gradient(45deg,#27272a 25%,transparent 25%),linear-gradient(-45deg,#27272a 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#27272a 75%),linear-gradient(-45deg,transparent 75%,#27272a 75%)',
+                          backgroundSize: '18px 18px',
+                          backgroundPosition: '0 0,0 9px,9px -9px,-9px 0',
+                          backgroundColor: '#18181b',
+                        }
+                      : { backgroundColor: '#07080b' }
+                  }
+                >
+                  <canvas
+                    ref={previewCanvasRef}
+                    className="w-full h-full object-contain"
+                  />
+                  {activeMeta.isTransparent && (
+                    <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/75 text-[8px] font-mono-num text-[var(--volt)] font-bold">
+                      ALPHA PNG
+                    </span>
                   )}
                 </div>
               </div>
 
-              {/* Achievement Badges */}
-              {insights.badges.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 justify-center">
-                  {insights.badges.map((b, i) => (
-                    <motion.span
-                      key={b.id}
-                      initial={{ opacity: 0, scale: 0.8 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ delay: 0.25 + i * 0.08, type: 'spring', stiffness: 420, damping: 24 }}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-mono-num font-bold border ${
-                        b.tone === 'volt'
-                          ? 'bg-[var(--volt)]/15 border-[var(--volt)]/45 text-[var(--volt)]'
-                          : b.tone === 'emerald'
-                          ? 'bg-[var(--emerald)]/15 border-[var(--emerald)]/45 text-[var(--emerald)]'
-                          : b.tone === 'sky'
-                          ? 'bg-sky-500/15 border-sky-400/45 text-sky-300'
-                          : 'bg-[var(--primary)]/15 border-[var(--primary)]/45 text-[var(--primary)]'
+              {/* 5 Template Switcher Pills */}
+              <div className="grid grid-cols-5 gap-1.5">
+                {STORY_TEMPLATES.map((t) => {
+                  const active = template === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      onClick={() => setTemplate(t.id)}
+                      className={`rounded-xl p-1.5 border text-center transition-all active:scale-95 ${
+                        active
+                          ? 'border-[var(--primary)] bg-[var(--primary)]/14'
+                          : 'border-[var(--border)] bg-[var(--card-elevated)]'
                       }`}
                     >
-                      <Award className="w-3 h-3" />
+                      <div
+                        className="h-5 w-full rounded-md mb-1 border border-white/10"
+                        style={{ background: t.swatch }}
+                      />
+                      <div className="text-[9px] font-mono-num font-bold leading-none truncate">
+                        {t.name.split(' ')[0]}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Unlocked Achievements */}
+              {insights.badges.length > 0 && (
+                <div className="flex flex-wrap gap-1 justify-center">
+                  {insights.badges.slice(0, 4).map((b) => (
+                    <span
+                      key={b.id}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/5 border border-[var(--border)] text-[9px] font-mono-num font-bold text-[var(--emerald)]"
+                    >
+                      <Award className="w-2.5 h-2.5" />
                       {b.title}
-                    </motion.span>
+                    </span>
                   ))}
                 </div>
               )}
 
-              {/* Actions */}
-              <div className="flex items-center gap-2 pt-1">
-                {onOpenReplay && (
+              {errorMsg && (
+                <p className="text-[11px] font-mono-num text-rose-400 text-center">{errorMsg}</p>
+              )}
+
+              {/* Encoding progress bar for Video Replay */}
+              {renderingVideo && (
+                <div className="rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] p-2.5">
+                  <div className="flex justify-between text-[10px] font-mono-num mb-1.5">
+                    <span className="text-[var(--primary)] font-bold">Rendering 9:16 Replay Video…</span>
+                    <span>{videoPct}%</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full bg-[var(--primary)] transition-all duration-100"
+                      style={{ width: `${videoPct}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* PNG Template Export Actions */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => handleExportPng(false)}
+                  disabled={exportingPng || renderingVideo}
+                  className="h-11 rounded-2xl bg-[var(--card-elevated)] border border-[var(--border-strong)] font-display text-sm font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 hover:bg-white/10 disabled:opacity-50"
+                >
+                  <Download className="w-4 h-4 text-[var(--emerald)]" />
+                  Save PNG
+                </button>
+                <button
+                  onClick={() => handleExportPng(true)}
+                  disabled={exportingPng || renderingVideo}
+                  className="h-11 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white font-display text-sm font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow disabled:opacity-50"
+                >
+                  <Share2 className="w-4 h-4" />
+                  {exportingPng ? 'Saving…' : 'Share PNG'}
+                </button>
+              </div>
+
+              {/* Download 9:16 Video & 3D Flyover Actions */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => void handleDownloadVideo()}
+                  disabled={renderingVideo}
+                  className="h-10 rounded-2xl bg-[var(--volt)]/15 border border-[var(--volt)]/45 text-[var(--volt)] font-display text-sm font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 hover:bg-[var(--volt)]/22 disabled:opacity-50"
+                >
+                  <Film className="w-4 h-4" />
+                  {renderingVideo ? `${videoPct}%` : 'Download Video'}
+                </button>
+                {onOpenReplay ? (
                   <button
                     onClick={() => {
                       onClose();
                       onOpenReplay();
                     }}
-                    className="flex-1 h-11 rounded-2xl bg-[var(--card-elevated)] border border-[var(--border-strong)] font-display text-sm font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 hover:bg-white/10"
+                    disabled={renderingVideo}
+                    className="h-10 rounded-2xl bg-white/5 border border-[var(--border)] font-display text-sm font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 hover:bg-white/10"
                   >
-                    <Play className="w-4 h-4 fill-current text-[var(--primary)]" />
+                    <Play className="w-3.5 h-3.5 fill-current text-[var(--primary)]" />
                     3D Flyover
                   </button>
+                ) : (
+                  <button
+                    onClick={onClose}
+                    disabled={renderingVideo}
+                    className="h-10 rounded-2xl bg-white/5 border border-[var(--border)] font-display text-sm font-extrabold uppercase tracking-wider"
+                  >
+                    Done
+                  </button>
                 )}
-                <button
-                  onClick={() => handleExport(false)}
-                  disabled={exporting}
-                  className="h-11 px-4 rounded-2xl bg-[var(--card-elevated)] border border-[var(--border-strong)] flex items-center justify-center hover:bg-white/10"
-                  title="Download 1080×1920 Story PNG"
-                >
-                  <Download className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => handleExport(true)}
-                  disabled={exporting}
-                  className="flex-1 h-11 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white font-display text-sm font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-[0_8px_24px_rgba(255,69,0,0.4)] disabled:opacity-60"
-                >
-                  <Share2 className="w-4 h-4" />
-                  {exporting ? 'Rendering…' : 'Share Story'}
-                </button>
               </div>
             </div>
           </motion.div>
