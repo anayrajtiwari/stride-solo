@@ -13,26 +13,26 @@ const EARTH_RADIUS_M = 6371008.8;
 export const GPS_PRESETS: Record<GpsPreset, Omit<FilterConfig, 'autoPause' | 'autoPauseSpeedMs'>> = {
   balanced: {
     preset: 'balanced',
-    maxAccuracyM: 28,
-    maxSpeedMs: 11.5, // ~41 km/h (sprint ceiling with margin)
-    minMoveM: 2.2,
-    kalmanProcessNoise: 1.8,
+    maxAccuracyM: 22,
+    maxSpeedMs: 10.5, // ~38 km/h (generous sprint ceiling, rejects jumps)
+    minMoveM: 2.5,
+    kalmanProcessNoise: 1.4,
     eleHysteresisM: 3.0,
   },
   strict: {
     preset: 'strict',
-    maxAccuracyM: 14,
-    maxSpeedMs: 8.5, // ~30.6 km/h
-    minMoveM: 3.0,
-    kalmanProcessNoise: 1.2,
+    maxAccuracyM: 12,
+    maxSpeedMs: 8.2, // ~29.5 km/h
+    minMoveM: 3.2,
+    kalmanProcessNoise: 1.0,
     eleHysteresisM: 3.5,
   },
   trail: {
     preset: 'trail',
-    maxAccuracyM: 42,
-    maxSpeedMs: 10.5,
-    minMoveM: 1.8,
-    kalmanProcessNoise: 2.6,
+    maxAccuracyM: 36,
+    maxSpeedMs: 10.0,
+    minMoveM: 2.0,
+    kalmanProcessNoise: 2.2,
     eleHysteresisM: 2.2,
   },
   raw: {
@@ -44,6 +44,52 @@ export const GPS_PRESETS: Record<GpsPreset, Omit<FilterConfig, 'autoPause' | 'au
     eleHysteresisM: 0,
   },
 };
+
+/**
+ * Generates a geodesic circle polygon in lon/lat coordinates for visualizing
+ * true horizontal GPS uncertainty on the map.
+ */
+export function buildAccuracyCirclePolygon(
+  lat: number,
+  lon: number,
+  radiusMeters: number,
+  steps = 48
+): [number, number][] {
+  const clampedR = Math.max(3, Math.min(2500, radiusMeters));
+  const cosLat = Math.max(0.05, Math.cos(toRad(lat)));
+  const ring: [number, number][] = [];
+  for (let i = 0; i <= steps; i++) {
+    const theta = (i / steps) * Math.PI * 2;
+    const dNorth = Math.sin(theta) * clampedR;
+    const dEast = Math.cos(theta) * clampedR;
+    ring.push([
+      lon + dEast / (111320 * cosLat),
+      lat + dNorth / 111320,
+    ]);
+  }
+  return ring;
+}
+
+export function classifyFixSource(accuracyM: number): {
+  tier: 'gnss-high' | 'gnss-good' | 'wifi-coarse' | 'ip-approx';
+  label: string;
+  hint: string;
+} {
+  if (accuracyM <= 10) {
+    return { tier: 'gnss-high', label: 'Precision GNSS', hint: 'Strong satellite lock' };
+  }
+  if (accuracyM <= 25) {
+    return { tier: 'gnss-good', label: 'GPS Lock', hint: 'Good for running accuracy' };
+  }
+  if (accuracyM <= 120) {
+    return { tier: 'wifi-coarse', label: 'Wi-Fi / Coarse', hint: 'Move outdoors with clear sky for pinpoint GPS' };
+  }
+  return {
+    tier: 'ip-approx',
+    label: 'Approx / Network',
+    hint: 'Device has no GPS chip or is indoors — use phone outdoors for ±5m accuracy',
+  };
+}
 
 export function toRad(deg: number): number {
   return (deg * Math.PI) / 180;

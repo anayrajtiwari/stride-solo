@@ -5,7 +5,7 @@ import type { CustomMapConfig, GpsPoint, MapLayerId } from '../types';
 import { buildMapStyle, MAP_LAYERS } from '../lib/maps';
 import { registerOfflineTileProtocol } from '../lib/offline-maps';
 import { paceToColor } from '../lib/format';
-import { haversineDistanceM } from '../lib/gps-filter';
+import { buildAccuracyCirclePolygon, haversineDistanceM } from '../lib/gps-filter';
 
 interface RouteMapProps {
   layerId: MapLayerId;
@@ -96,7 +96,33 @@ const SOURCE_IDS = {
   rawLine: 'route-raw',
   outliers: 'route-outliers',
   paceSegments: 'route-pace',
+  gpsAccuracy: 'gps-accuracy-circle',
 };
+
+function buildAccuracyGeoJson(pos?: GpsPoint | null) {
+  if (!pos || !Number.isFinite(pos.lat) || !Number.isFinite(pos.lon)) {
+    return { type: 'FeatureCollection' as const, features: [] as Array<{
+      type: 'Feature';
+      properties: { color: string };
+      geometry: { type: 'Polygon'; coordinates: [number, number][][] };
+    }> };
+  }
+  const acc = pos.accuracy || 15;
+  const color = acc <= 12 ? '#00e58f' : acc <= 30 ? '#38bdf8' : acc <= 120 ? '#ffb020' : '#ff3b47';
+  return {
+    type: 'FeatureCollection' as const,
+    features: [
+      {
+        type: 'Feature' as const,
+        properties: { color },
+        geometry: {
+          type: 'Polygon' as const,
+          coordinates: [buildAccuracyCirclePolygon(pos.lat, pos.lon, acc)],
+        },
+      },
+    ],
+  };
+}
 
 export function RouteMap({
   layerId,
@@ -129,8 +155,8 @@ export function RouteMap({
   const onUserPanRef = useRef(onUserPan);
   onUserPanRef.current = onUserPan;
 
-  const dataRef = useRef({ filteredTrack, rawTrack, showRawOverlay, replayIndex });
-  dataRef.current = { filteredTrack, rawTrack, showRawOverlay, replayIndex };
+  const dataRef = useRef({ filteredTrack, rawTrack, showRawOverlay, replayIndex, currentPosition });
+  dataRef.current = { filteredTrack, rawTrack, showRawOverlay, replayIndex, currentPosition };
 
   const activeLayerMeta = useMemo(
     () => MAP_LAYERS.find((l) => l.id === layerId) ?? MAP_LAYERS[0],
@@ -158,6 +184,33 @@ export function RouteMap({
       SOURCE_IDS.paceSegments,
       buildPaceSegmentsGeoJson(fTrack, rIdx !== null && rIdx !== undefined ? rIdx : undefined)
     );
+    ensureSource(SOURCE_IDS.gpsAccuracy, buildAccuracyGeoJson(rIdx === null ? dataRef.current.currentPosition : null));
+
+    if (!map.getLayer('gps-accuracy-fill')) {
+      map.addLayer({
+        id: 'gps-accuracy-fill',
+        type: 'fill',
+        source: SOURCE_IDS.gpsAccuracy,
+        paint: {
+          'fill-color': ['get', 'color'],
+          'fill-opacity': 0.13,
+        },
+      });
+    }
+
+    if (!map.getLayer('gps-accuracy-stroke')) {
+      map.addLayer({
+        id: 'gps-accuracy-stroke',
+        type: 'line',
+        source: SOURCE_IDS.gpsAccuracy,
+        paint: {
+          'line-color': ['get', 'color'],
+          'line-width': 1.4,
+          'line-opacity': 0.55,
+          'line-dasharray': [2, 2],
+        },
+      });
+    }
 
     if (!map.getLayer('route-raw-line')) {
       map.addLayer({
@@ -335,7 +388,7 @@ export function RouteMap({
   useEffect(() => {
     syncRouteLayers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filteredTrack, rawTrack, showRawOverlay, replayIndex]);
+  }, [filteredTrack, rawTrack, showRawOverlay, replayIndex, currentPosition]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -439,18 +492,24 @@ export function RouteMap({
         easing: (t) => t,
       });
     } else if (followUser && currentPosition && replayIndex === null) {
+      const targetZoom =
+        currentPosition.accuracy <= 35
+          ? 16
+          : currentPosition.accuracy <= 150
+          ? 14.5
+          : 12.5;
       if (!hasCenteredOnUserRef.current) {
         hasCenteredOnUserRef.current = true;
         map.flyTo({
           center: [currentPosition.lon, currentPosition.lat],
-          zoom: 15.5,
+          zoom: targetZoom,
           duration: 1100,
           essential: true,
         });
       } else {
         map.easeTo({
           center: [currentPosition.lon, currentPosition.lat],
-          zoom: Math.max(map.getZoom(), 14.5),
+          zoom: Math.max(map.getZoom(), Math.min(targetZoom, 15.5)),
           duration: 450,
         });
       }

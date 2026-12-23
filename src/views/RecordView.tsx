@@ -8,12 +8,15 @@ import {
   Pause,
   Play,
   Radio,
+  RefreshCw,
   Satellite,
   Sparkles,
   Square,
   Trash2,
   WifiOff,
+  X,
 } from 'lucide-react';
+import { classifyFixSource } from '../lib/gps-filter';
 import type { AppSettings, MapLayerId, RunRecord } from '../types';
 import type { TrackerState } from '../hooks/useTracker';
 import { RouteMap } from '../components/RouteMap';
@@ -39,7 +42,7 @@ interface RecordViewProps {
   onToggleTrails: () => void;
   onToggleRawOverlay: () => void;
   onOpenCustomSettings: () => void;
-  onRequestLocation: () => void;
+  onRequestLocation: (forceReset?: boolean) => void;
   onStart: (simulate?: boolean) => void;
   onPause: () => void;
   onResume: () => void;
@@ -67,6 +70,7 @@ export function RecordView({
 }: RecordViewProps) {
   const [layerOpen, setLayerOpen] = useState(false);
   const [offlineOpen, setOfflineOpen] = useState(false);
+  const [gpsPanelOpen, setGpsPanelOpen] = useState(false);
   const [followUser, setFollowUser] = useState(true);
   const [fitTrigger, setFitTrigger] = useState(0);
   const [recenterTrigger, setRecenterTrigger] = useState(0);
@@ -91,6 +95,9 @@ export function RecordView({
       : 'text-[var(--foreground)] border-[var(--border-strong)]';
 
   const driftRemovedM = Math.max(0, tracker.rawDistanceM - tracker.distanceM);
+  const fixInfo = tracker.currentPosition
+    ? classifyFixSource(tracker.currentPosition.accuracy)
+    : null;
 
   const handleOpenFinish = () => {
     const hour = new Date().getHours();
@@ -128,8 +135,12 @@ export function RecordView({
       {/* Top Instrument Bar */}
       <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 p-3.5 pt-[max(14px,var(--safe-top))] flex items-start justify-between gap-2">
         <div className="pointer-events-auto flex flex-col gap-1.5">
-          {/* GPS lock + mode badge */}
-          <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full hud-glass text-[11px] font-mono-num ${gpsSignalStyle}`}>
+          {/* Tappable GPS lock + accuracy diagnostics badge */}
+          <button
+            onClick={() => setGpsPanelOpen((o) => !o)}
+            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full hud-glass text-[11px] font-mono-num active:scale-95 transition-all ${gpsSignalStyle}`}
+            title="Inspect live GPS accuracy & recalibrate"
+          >
             <span className="relative flex h-2 w-2">
               {(tracker.gpsStatus === 'excellent' || tracker.gpsStatus === 'good' || tracker.gpsStatus === 'searching') && (
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-current opacity-65" />
@@ -141,16 +152,100 @@ export function RecordView({
               {tracker.isSimulating
                 ? `SIM ±${tracker.currentPosition?.accuracy.toFixed(0) ?? 5}M`
                 : tracker.currentPosition
-                ? `±${tracker.currentPosition.accuracy.toFixed(0)}M`
+                ? `±${Math.round(tracker.currentPosition.accuracy)}M`
                 : tracker.gpsStatus === 'error'
                 ? 'NO LOCK'
                 : 'ACQUIRING'}
             </span>
-            <span className="h-3 w-px bg-current/25" />
-            <span className="text-[9px] uppercase tracking-widest opacity-85">
-              {settings.gps.preset}
-            </span>
-          </div>
+            {fixInfo && !tracker.isSimulating && (
+              <>
+                <span className="h-3 w-px bg-current/25 hidden sm:inline-block" />
+                <span className="text-[9px] uppercase tracking-widest opacity-85 hidden sm:inline">
+                  {fixInfo.label}
+                </span>
+              </>
+            )}
+          </button>
+
+          {/* Honest warning whenever accuracy is coarse Wi-Fi / IP */}
+          {!tracker.isSimulating && tracker.hasLiveFix && tracker.currentPosition && tracker.currentPosition.accuracy > 45 && !gpsPanelOpen && (
+            <button
+              onClick={() => setGpsPanelOpen(true)}
+              className="px-3 py-1 rounded-xl hud-glass border-amber-400/40 text-[10px] font-mono-num text-amber-300 text-left max-w-[270px]"
+            >
+              {fixInfo?.label}: ±{Math.round(tracker.currentPosition.accuracy)}m · Tap for details
+            </button>
+          )}
+
+          {/* Expandable GPS Diagnostics Panel */}
+          <AnimatePresence>
+            {gpsPanelOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -8, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                transition={{ duration: 0.16 }}
+                className="w-[270px] rounded-2xl hud-glass p-3.5 text-[11px] font-mono-num"
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="font-display text-sm font-extrabold uppercase tracking-wider text-[var(--foreground)]">
+                    GPS Diagnostics
+                  </span>
+                  <button
+                    onClick={() => setGpsPanelOpen(false)}
+                    className="p-1 rounded-lg hover:bg-white/10"
+                    aria-label="Close diagnostics"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                {tracker.currentPosition ? (
+                  <div className="flex flex-col gap-1.5 text-[var(--muted-foreground)]">
+                    <div className="flex justify-between">
+                      <span>Source</span>
+                      <span className="text-[var(--foreground)] font-bold">{fixInfo?.label}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Accuracy</span>
+                      <span className="text-[var(--foreground)] font-bold">
+                        ±{tracker.currentPosition.accuracy.toFixed(1)}m
+                        {tracker.rawAccuracyM !== null && tracker.rawAccuracyM !== tracker.currentPosition.accuracy
+                          ? ` (raw ±${tracker.rawAccuracyM.toFixed(0)}m)`
+                          : ''}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Coords</span>
+                      <span className="text-[var(--foreground)]">
+                        {tracker.currentPosition.lat.toFixed(5)}, {tracker.currentPosition.lon.toFixed(5)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Samples Fused</span>
+                      <span className="text-[var(--emerald)] font-bold">{tracker.fixSamples}</span>
+                    </div>
+                    <p className="text-[10px] leading-snug text-amber-200/90 mt-1 pt-1.5 border-t border-[var(--border)]">
+                      {fixInfo?.hint}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-[var(--muted-foreground)]">No GPS fix yet. Tap recalibrate or move outdoors.</p>
+                )}
+
+                <button
+                  onClick={() => {
+                    setFollowUser(true);
+                    setRecenterTrigger((n) => n + 1);
+                    onRequestLocation(true);
+                  }}
+                  className="mt-2.5 w-full h-8 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  Recalibrate Fresh Fix
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {tracker.gpsError && !tracker.isSimulating && (
             <div className="px-3 py-1 rounded-xl hud-glass text-[10px] font-mono-num text-amber-300 border-amber-400/30 max-w-[260px]">

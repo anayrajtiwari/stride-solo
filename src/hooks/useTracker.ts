@@ -45,6 +45,8 @@ export interface TrackerState {
   gpsStatus: 'searching' | 'weak' | 'good' | 'excellent' | 'error';
   gpsError: string | null;
   currentPosition: GpsPoint | null;
+  rawAccuracyM: number | null;
+  fixSamples: number;
   hasLiveFix: boolean;
   isSimulating: boolean;
   isAutoPaused: boolean;
@@ -70,6 +72,8 @@ const EMPTY_STATE: TrackerState = {
   gpsStatus: 'searching',
   gpsError: null,
   currentPosition: null,
+  rawAccuracyM: null,
+  fixSamples: 0,
   hasLiveFix: false,
   isSimulating: false,
   isAutoPaused: false,
@@ -135,6 +139,8 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
   const simIdxRef = useRef(0);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const configRef = useRef(filterConfig);
+  const bestIdleFixRef = useRef<GpsPoint | null>(null);
+  const idleSamplesRef = useRef(0);
 
   useEffect(() => {
     configRef.current = filterConfig;
@@ -168,14 +174,66 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
     const acc = Number.isFinite(rawPt.accuracy) && rawPt.accuracy > 0 ? rawPt.accuracy : 12;
 
     if (statusRef.current !== 'recording') {
-      const nextPt = { ...rawPt, accuracy: acc };
-      if (!isSimulatingRef.current) saveLastKnownPosition(nextPt);
+      idleSamplesRef.current += 1;
+      const incoming: GpsPoint = { ...rawPt, accuracy: acc };
+      const prevBest = bestIdleFixRef.current;
+
+      // Smart best-fix selection so a coarse Wi-Fi/cell fix NEVER overwrites a sharp GPS fix:
+      // Accept incoming if:
+      //  - no previous live fix exists
+      //  - incoming has better (or within 20%) accuracy
+      //  - previous fix is stale (> 12s old) and incoming is decent (<= 35m)
+      //  - user actually moved beyond the combined uncertainty radius (prevBest.acc + acc)
+      let useIncoming = false;
+      if (!prevBest) {
+        useIncoming = true;
+      } else {
+        const ageSec = (incoming.time - prevBest.time) / 1000;
+        const distM = haversineDistanceM(prevBest, incoming);
+        if (acc <= prevBest.accuracy * 1.15) {
+          useIncoming = true;
+        } else if (ageSec > 12 && acc <= 35) {
+          useIncoming = true;
+        } else if (distM > Math.max(25, prevBest.accuracy + acc) && acc <= 45) {
+          useIncoming = true;
+        }
+      }
+
+      if (!useIncoming && prevBest) {
+        return;
+      }
+
+      // Apply light inverse-variance weighting when standing near the same spot so the dot stops jumping
+      let chosen = incoming;
+      if (prevBest && !isSimulatingRef.current) {
+        const distM = haversineDistanceM(prevBest, incoming);
+        const ageSec = (incoming.time - prevBest.time) / 1000;
+        if (distM < Math.max(20, incoming.accuracy * 1.2) && ageSec < 15 && prevBest.accuracy < 60 && incoming.accuracy < 60) {
+          const wPrev = 1 / Math.max(4, prevBest.accuracy * prevBest.accuracy);
+          const wNew = 1 / Math.max(4, incoming.accuracy * incoming.accuracy);
+          const wSum = wPrev + wNew;
+          chosen = {
+            ...incoming,
+            lat: (prevBest.lat * wPrev + incoming.lat * wNew) / wSum,
+            lon: (prevBest.lon * wPrev + incoming.lon * wNew) / wSum,
+            ele: (prevBest.ele * wPrev + incoming.ele * wNew) / wSum,
+            accuracy: Math.min(incoming.accuracy, Number((1 / Math.sqrt(wSum) * 1.15).toFixed(1))),
+          };
+        }
+      }
+
+      bestIdleFixRef.current = chosen;
+      // Only persist reasonably accurate positions (< 80m) so we never re-open on a wild IP location
+      if (!isSimulatingRef.current && acc <= 80) saveLastKnownPosition(chosen);
+
       setState((prev) => ({
         ...prev,
-        currentPosition: nextPt,
+        currentPosition: chosen,
+        rawAccuracyM: Number(acc.toFixed(1)),
+        fixSamples: idleSamplesRef.current,
         hasLiveFix: true,
         permissionState: 'granted',
-        gpsStatus: classifyAccuracy(acc),
+        gpsStatus: classifyAccuracy(chosen.accuracy),
         gpsError: null,
       }));
       return;
@@ -388,10 +446,17 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
     }
   }, [ingestPoint]);
 
-  const requestLocation = useCallback(async () => {
+  const requestLocation = useCallback(async (forceReset = false) => {
+    if (forceReset) {
+      bestIdleFixRef.current = null;
+      idleSamplesRef.current = 0;
+    }
     setState((prev) => ({ ...prev, gpsStatus: 'searching', gpsError: null }));
     if (Capacitor.isNativePlatform()) {
-      watchIdRef.current = null;
+      if (forceReset && watchIdRef.current !== null) {
+        await Geolocation.clearWatch({ id: String(watchIdRef.current) }).catch(() => {});
+        watchIdRef.current = null;
+      }
       await startLiveWatch();
       return;
     }
@@ -420,7 +485,7 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
                 : err.message,
           }));
         },
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
       );
     }
   }, [ingestPoint, startLiveWatch]);
