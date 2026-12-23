@@ -84,10 +84,12 @@ export interface FootRouteResult {
 
 export async function fetchFootRoute(
   from: { lat: number; lon: number },
-  to: { lat: number; lon: number }
+  to: { lat: number; lon: number },
+  mode: 'foot' | 'bike' = 'foot'
 ): Promise<FootRouteResult | null> {
   try {
-    const url = `https://router.project-osrm.org/route/v1/foot/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`;
+    const profile = mode === 'bike' ? 'bike' : 'foot';
+    const url = `https://router.project-osrm.org/route/v1/${profile}/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`;
     const res = await fetch(url);
     if (!res.ok) return null;
     const data = (await res.json()) as {
@@ -118,13 +120,15 @@ export function destinationMetrics(
   from: { lat: number; lon: number },
   to: { lat: number; lon: number },
   routeDistanceM?: number,
-  currentSpeedMs?: number
+  currentSpeedMs?: number,
+  isCycling = false
 ): { distanceM: number; bearing: number; compass: string; etaMinutes: number } {
   const straightM = haversineDistanceM(from, to);
   const distanceM = routeDistanceM && routeDistanceM > straightM * 0.9 ? routeDistanceM : straightM;
   const bearing = Math.round(bearingDeg(from, to));
-  // Use live speed if running, otherwise default 3.0 m/s (~5:33/km jog pace)
-  const effectiveSpeed = currentSpeedMs && currentSpeedMs >= 1.1 ? currentSpeedMs : 3.0;
+  // Use live speed if moving, otherwise sensible default (run ~3.0 m/s = 10.8 km/h, cycle ~6.1 m/s = 22 km/h)
+  const fallbackSpeed = isCycling ? 6.1 : 3.0;
+  const effectiveSpeed = currentSpeedMs && currentSpeedMs >= 1.1 ? currentSpeedMs : fallbackSpeed;
   const etaMinutes = Math.max(1, Math.round(distanceM / effectiveSpeed / 60));
   return {
     distanceM,

@@ -10,6 +10,7 @@ const SETTINGS_KEY = 'stridesolo_settings_v1';
 export const DEFAULT_SETTINGS: AppSettings = {
   units: 'metric',
   theme: 'dark',
+  defaultActivity: 'run',
   defaultLayer: 'dark',
   terrain3dEnabled: false,
   trailsOverlay: false,
@@ -80,6 +81,7 @@ function buildDemoRuns(settings: AppSettings): RunRecord[] {
     return {
       id: `demo_run_${idx + 1}`,
       name: titles[idx],
+      activityType: 'run',
       notes: 'Sample solo run with realistic multipath jitter so you can test Raw vs Kalman-filtered GPS and 3D flyover replay.',
       createdAt: startMs,
       durationS,

@@ -1,4 +1,5 @@
 import type {
+  ActivityType,
   FilterConfig,
   GpsAccuracyStats,
   GpsPoint,
@@ -7,6 +8,43 @@ import type {
   RunRecord,
   RunSplit,
 } from '../types';
+
+export interface ActivityProfile {
+  type: ActivityType;
+  label: string;
+  noun: string;
+  maxSpeedMs: number; // spike rejection ceiling
+  autoPauseSpeedMs: number; // below this -> auto-pause
+  minMoveM: number; // stationary jitter floor
+  caloriesPerKm: number;
+  maxAccelMs2: number;
+  defaultRoutingMode: 'foot' | 'bike';
+}
+
+export const ACTIVITY_PROFILES: Record<ActivityType, ActivityProfile> = {
+  run: {
+    type: 'run',
+    label: 'Run',
+    noun: 'Run',
+    maxSpeedMs: 11.5, // ~41 km/h
+    autoPauseSpeedMs: 0.75, // ~2.7 km/h
+    minMoveM: 2.5,
+    caloriesPerKm: 63,
+    maxAccelMs2: 6.5,
+    defaultRoutingMode: 'foot',
+  },
+  ride: {
+    type: 'ride',
+    label: 'Cycle',
+    noun: 'Ride',
+    maxSpeedMs: 28.0, // ~100 km/h (descents)
+    autoPauseSpeedMs: 1.4, // ~5.0 km/h
+    minMoveM: 4.0,
+    caloriesPerKm: 28,
+    maxAccelMs2: 8.5,
+    defaultRoutingMode: 'bike',
+  },
+};
 
 const EARTH_RADIUS_M = 6371008.8;
 
@@ -227,12 +265,12 @@ export class GpsKalmanFilter {
     const [lat, lon] = this.toLatLon(this.x, this.y);
     let speed = Math.hypot(this.vx, this.vy);
 
-    // Fuse Doppler speed from GNSS hardware if valid and physically plausible (< 14 m/s = 50 km/h)
+    // Fuse Doppler speed from GNSS hardware if valid and physically plausible (< 30 m/s = 108 km/h)
     if (
       typeof point.speed === 'number' &&
       Number.isFinite(point.speed) &&
       point.speed >= 0 &&
-      point.speed < 14
+      point.speed < 30
     ) {
       // Hardware Doppler speed is far less sensitive to positional multipath jitter
       const dopplerWeight = accuracy <= 15 ? 0.68 : 0.55;
@@ -248,8 +286,8 @@ export class GpsKalmanFilter {
       }
     }
 
-    // Reject impossible micro-spike speeds above 12.5 m/s (~45 km/h)
-    speed = Math.max(0, Math.min(12.5, speed));
+    // Reject impossible micro-spike speeds above 28 m/s (~100 km/h)
+    speed = Math.max(0, Math.min(28.0, speed));
     // Clamp near-zero drift to 0 so stationary users cleanly read 0.0 km/h
     if (speed < 0.35) speed = 0;
 
@@ -340,7 +378,8 @@ export function estimateRollingSpeedMs(
   track: GpsPoint[],
   windowSize = 6,
   referenceTimeMs?: number,
-  maxAgeSec = 10
+  maxAgeSec = 10,
+  maxSpeedMs = 12.5
 ): number {
   if (track.length === 0) return 0;
   const last = track[track.length - 1];
@@ -349,7 +388,7 @@ export function estimateRollingSpeedMs(
   }
   if (track.length < 2) {
     const s = last.speed ?? 0;
-    return s >= 0.35 && s < 12.5 ? s : 0;
+    return s >= 0.35 && s < maxSpeedMs ? s : 0;
   }
 
   const slice = track.slice(-Math.max(2, windowSize));
@@ -362,11 +401,10 @@ export function estimateRollingSpeedMs(
     if (dt < 0.25) continue;
     const d = haversineDistanceM(a, b);
     const segSpeed = d / dt;
-    // Drop wild position spikes above 12 m/s
-    if (segSpeed <= 12.0) {
+    if (segSpeed <= maxSpeedMs) {
       candidates.push(segSpeed);
     }
-    if (typeof b.speed === 'number' && Number.isFinite(b.speed) && b.speed >= 0 && b.speed <= 12.0) {
+    if (typeof b.speed === 'number' && Number.isFinite(b.speed) && b.speed >= 0 && b.speed <= maxSpeedMs) {
       candidates.push(b.speed);
     }
   }

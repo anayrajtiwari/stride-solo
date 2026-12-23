@@ -31,23 +31,35 @@ export function computeRunInsights(run: RunRecord, allRuns: RunRecord[] = []): R
   const zoneBuckets = { z1: 0, z2: 0, z3: 0, z4: 0, z5: 0 };
   let maxSpeedMs = 0;
 
+  const isRide = run.activityType === 'ride';
+  const maxCeiling = isRide ? 28.0 : 12.0;
+
   for (let i = 1; i < track.length; i++) {
     const a = track[i - 1];
     const b = track[i];
     const dt = Math.max(0.2, Math.min(20, (b.time - a.time) / 1000));
     const d = haversineDistanceM(a, b);
     const speedMs =
-      typeof b.speed === 'number' && Number.isFinite(b.speed) && b.speed > 0 && b.speed < 12.5
+      typeof b.speed === 'number' && Number.isFinite(b.speed) && b.speed > 0 && b.speed < maxCeiling
         ? b.speed
-        : Math.min(12, d / dt);
-    if (speedMs > maxSpeedMs && speedMs < 11.5) maxSpeedMs = speedMs;
+        : Math.min(maxCeiling, d / dt);
+    if (speedMs > maxSpeedMs && speedMs < maxCeiling) maxSpeedMs = speedMs;
 
-    const pace = speedMs > 0.5 ? 1000 / speedMs : 999;
-    if (pace >= 420) zoneBuckets.z1 += dt; // >= 7:00/km Recovery
-    else if (pace >= 345) zoneBuckets.z2 += dt; // 5:45-7:00/km Easy
-    else if (pace >= 295) zoneBuckets.z3 += dt; // 4:55-5:45/km Tempo
-    else if (pace >= 250) zoneBuckets.z4 += dt; // 4:10-4:55/km Threshold
-    else zoneBuckets.z5 += dt; // < 4:10/km Sprint
+    if (isRide) {
+      const kmh = speedMs * 3.6;
+      if (kmh < 16) zoneBuckets.z1 += dt;
+      else if (kmh < 22) zoneBuckets.z2 += dt;
+      else if (kmh < 28) zoneBuckets.z3 += dt;
+      else if (kmh < 35) zoneBuckets.z4 += dt;
+      else zoneBuckets.z5 += dt;
+    } else {
+      const pace = speedMs > 0.5 ? 1000 / speedMs : 999;
+      if (pace >= 420) zoneBuckets.z1 += dt;
+      else if (pace >= 345) zoneBuckets.z2 += dt;
+      else if (pace >= 295) zoneBuckets.z3 += dt;
+      else if (pace >= 250) zoneBuckets.z4 += dt;
+      else zoneBuckets.z5 += dt;
+    }
   }
 
   const totalZ = Math.max(
@@ -55,13 +67,21 @@ export function computeRunInsights(run: RunRecord, allRuns: RunRecord[] = []): R
     zoneBuckets.z1 + zoneBuckets.z2 + zoneBuckets.z3 + zoneBuckets.z4 + zoneBuckets.z5
   );
 
-  const zones: PaceZoneBreakdown[] = [
-    { id: 'z1', label: 'Z1 Recovery', range: '7:00+', color: '#64748b', seconds: Math.round(zoneBuckets.z1), pct: Math.round((zoneBuckets.z1 / totalZ) * 100) },
-    { id: 'z2', label: 'Z2 Aerobic', range: '5:45–7:00', color: '#38bdf8', seconds: Math.round(zoneBuckets.z2), pct: Math.round((zoneBuckets.z2 / totalZ) * 100) },
-    { id: 'z3', label: 'Z3 Tempo', range: '4:55–5:45', color: '#00e58f', seconds: Math.round(zoneBuckets.z3), pct: Math.round((zoneBuckets.z3 / totalZ) * 100) },
-    { id: 'z4', label: 'Z4 Threshold', range: '4:10–4:55', color: '#ffb020', seconds: Math.round(zoneBuckets.z4), pct: Math.round((zoneBuckets.z4 / totalZ) * 100) },
-    { id: 'z5', label: 'Z5 Sprint', range: '<4:10', color: '#ff4500', seconds: Math.round(zoneBuckets.z5), pct: Math.round((zoneBuckets.z5 / totalZ) * 100) },
-  ];
+  const zones: PaceZoneBreakdown[] = isRide
+    ? [
+        { id: 'z1', label: 'Z1 Cruise', range: '<16 km/h', color: '#64748b', seconds: Math.round(zoneBuckets.z1), pct: Math.round((zoneBuckets.z1 / totalZ) * 100) },
+        { id: 'z2', label: 'Z2 Endurance', range: '16–22', color: '#38bdf8', seconds: Math.round(zoneBuckets.z2), pct: Math.round((zoneBuckets.z2 / totalZ) * 100) },
+        { id: 'z3', label: 'Z3 Tempo', range: '22–28', color: '#00e58f', seconds: Math.round(zoneBuckets.z3), pct: Math.round((zoneBuckets.z3 / totalZ) * 100) },
+        { id: 'z4', label: 'Z4 Threshold', range: '28–35', color: '#ffb020', seconds: Math.round(zoneBuckets.z4), pct: Math.round((zoneBuckets.z4 / totalZ) * 100) },
+        { id: 'z5', label: 'Z5 Attack', range: '35+ km/h', color: '#ff4500', seconds: Math.round(zoneBuckets.z5), pct: Math.round((zoneBuckets.z5 / totalZ) * 100) },
+      ]
+    : [
+        { id: 'z1', label: 'Z1 Recovery', range: '7:00+', color: '#64748b', seconds: Math.round(zoneBuckets.z1), pct: Math.round((zoneBuckets.z1 / totalZ) * 100) },
+        { id: 'z2', label: 'Z2 Aerobic', range: '5:45–7:00', color: '#38bdf8', seconds: Math.round(zoneBuckets.z2), pct: Math.round((zoneBuckets.z2 / totalZ) * 100) },
+        { id: 'z3', label: 'Z3 Tempo', range: '4:55–5:45', color: '#00e58f', seconds: Math.round(zoneBuckets.z3), pct: Math.round((zoneBuckets.z3 / totalZ) * 100) },
+        { id: 'z4', label: 'Z4 Threshold', range: '4:10–4:55', color: '#ffb020', seconds: Math.round(zoneBuckets.z4), pct: Math.round((zoneBuckets.z4 / totalZ) * 100) },
+        { id: 'z5', label: 'Z5 Sprint', range: '<4:10', color: '#ff4500', seconds: Math.round(zoneBuckets.z5), pct: Math.round((zoneBuckets.z5 / totalZ) * 100) },
+      ];
 
   // Split consistency (lower CV => higher % score)
   let consistencyPct = 92;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { BarChart3, ListChecks, Navigation, Settings } from 'lucide-react';
-import type { AppSettings, MapLayerId, NavTab, RunRecord } from './types';
+import type { ActivityType, AppSettings, MapLayerId, NavTab, RunRecord } from './types';
 import { clearAllRuns, deleteRun, loadAllRuns, loadSettings, saveRun, saveSettings } from './lib/db';
 import { seedBundledOfflineRegions, setAutoTileCaching } from './lib/offline-maps';
 import { useTracker } from './hooks/useTracker';
@@ -24,11 +24,12 @@ export function App() {
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [activeTab, setActiveTab] = useState<NavTab>('record');
   const [activeLayer, setActiveLayer] = useState<MapLayerId>(() => loadSettings().defaultLayer);
+  const [activityType, setActivityType] = useState<ActivityType>(() => loadSettings().defaultActivity || 'run');
   const [selectedRun, setSelectedRun] = useState<RunRecord | null>(null);
   const [justFinishedRun, setJustFinishedRun] = useState<RunRecord | null>(null);
   const [settingsFocus, setSettingsFocus] = useState<'custom-map' | null>(null);
 
-  const tracker = useTracker(settings.gps, settings.countdownEnabled, settings.voiceHaptics);
+  const tracker = useTracker(settings.gps, settings.countdownEnabled, settings.voiceHaptics, activityType);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -105,6 +106,14 @@ export function App() {
     [settings, updateSettings]
   );
 
+  const handleChangeActivity = useCallback(
+    (type: ActivityType) => {
+      setActivityType(type);
+      updateSettings({ ...settings, defaultActivity: type });
+    },
+    [settings, updateSettings]
+  );
+
   const handleToggle3D = useCallback(() => {
     updateSettings({ ...settings, terrain3dEnabled: !settings.terrain3dEnabled });
   }, [settings, updateSettings]);
@@ -176,6 +185,8 @@ export function App() {
             <RecordView
               settings={settings}
               tracker={tracker.state}
+              activityType={activityType}
+              onChangeActivity={handleChangeActivity}
               activeLayer={activeLayer}
               onChangeLayer={handleChangeLayer}
               onToggle3D={handleToggle3D}

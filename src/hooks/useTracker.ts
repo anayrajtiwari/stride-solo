@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
-import type { FilterConfig, GpsAccuracyStats, GpsPoint, RunRecord } from '../types';
+import type { ActivityType, FilterConfig, GpsAccuracyStats, GpsPoint, RunRecord } from '../types';
 import {
+  ACTIVITY_PROFILES,
   calculateSplits,
   ElevationSmoother,
   estimateRollingSpeedMs,
@@ -66,6 +67,8 @@ export interface TrackerState {
   laps: number[];
   rejectedOutliers: number;
   stationaryFiltered: number;
+  activityType: ActivityType;
+  saveWarning: string | null;
 }
 
 const EMPTY_STATE: TrackerState = {
@@ -94,6 +97,8 @@ const EMPTY_STATE: TrackerState = {
   laps: [],
   rejectedOutliers: 0,
   stationaryFiltered: 0,
+  activityType: 'run',
+  saveWarning: null,
 };
 
 function classifyAccuracy(accuracy: number): TrackerState['gpsStatus'] {
@@ -116,10 +121,15 @@ async function triggerHaptic(enabled: boolean): Promise<void> {
   }
 }
 
-export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean, voiceHaptics: boolean) {
+export function useTracker(
+  filterConfig: FilterConfig,
+  countdownEnabled: boolean,
+  voiceHaptics: boolean,
+  activityType: ActivityType = 'run'
+) {
   const [state, setState] = useState<TrackerState>(() => {
     const last = loadLastKnownPosition();
-    return last ? { ...EMPTY_STATE, currentPosition: last } : EMPTY_STATE;
+    return last ? { ...EMPTY_STATE, currentPosition: last, activityType } : { ...EMPTY_STATE, activityType };
   });
 
   const kalmanRef = useRef(new GpsKalmanFilter(filterConfig.kalmanProcessNoise));
@@ -145,6 +155,13 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
   const configRef = useRef(filterConfig);
   const bestIdleFixRef = useRef<GpsPoint | null>(null);
   const idleSamplesRef = useRef(0);
+  const lastMovementWallMsRef = useRef<number>(Date.now());
+  const activityRef = useRef<ActivityType>(activityType);
+
+  useEffect(() => {
+    activityRef.current = activityType;
+    setState((prev) => ({ ...prev, activityType }));
+  }, [activityType]);
 
   useEffect(() => {
     configRef.current = filterConfig;
@@ -244,28 +261,40 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
     }
 
     let tagged: GpsPoint = { ...rawPt, accuracy: acc, isOutlier: false };
+    const profile = ACTIVITY_PROFILES[activityRef.current];
+    const effectiveMaxSpeedMs = Math.max(cfg.preset === 'raw' ? 999 : profile.maxSpeedMs, cfg.preset === 'raw' ? 999 : cfg.maxSpeedMs);
+    const effectiveMinMoveM = cfg.preset === 'raw' ? 0 : Math.max(cfg.minMoveM, profile.minMoveM * 0.85);
+    const effectiveAutoPauseSpeed = profile.autoPauseSpeedMs;
 
     if (cfg.preset !== 'raw') {
-      // 1) Accuracy gate
-      if (acc > cfg.maxAccuracyM && !(filteredTrackRef.current.length === 0 && acc <= 65)) {
+      // 1) Accuracy gate — always let the very first point through up to 120m so recording ALWAYS visibly begins
+      const maxAllowedAcc =
+        filteredTrackRef.current.length === 0
+          ? 120
+          : cfg.preset === 'strict'
+          ? cfg.maxAccuracyM
+          : Math.max(cfg.maxAccuracyM, 42);
+
+      if (acc > maxAllowedAcc) {
         rejectedRef.current++;
         tagged = { ...tagged, isOutlier: true, outlierReason: 'accuracy' };
         rawTrackRef.current.push(tagged);
         setState((prev) => ({
           ...prev,
           gpsStatus: classifyAccuracy(acc),
+          rawAccuracyM: Number(acc.toFixed(1)),
           rejectedOutliers: rejectedRef.current,
           rawTrack: [...rawTrackRef.current],
         }));
         return;
       }
 
-      // 2) Speed / acceleration gate
+      // 2) Speed / acceleration spike gate (scaled for Running vs Cycling!)
       if (lastAcceptedRawRef.current) {
         const dt = Math.max(0.1, (rawPt.time - lastAcceptedRawRef.current.time) / 1000);
         const jumpM = haversineDistanceM(lastAcceptedRawRef.current, rawPt);
         const instSpeed = jumpM / dt;
-        if (instSpeed > cfg.maxSpeedMs) {
+        if (instSpeed > effectiveMaxSpeedMs) {
           rejectedRef.current++;
           tagged = { ...tagged, isOutlier: true, outlierReason: 'speed' };
           rawTrackRef.current.push(tagged);
@@ -278,7 +307,7 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
           return;
         }
         const accel = Math.abs(instSpeed - lastSpeedRef.current) / dt;
-        if (dt < 4 && accel > 6.5 && jumpM > 14) {
+        if (dt < 4 && accel > profile.maxAccelMs2 && jumpM > 16) {
           rejectedRef.current++;
           tagged = { ...tagged, isOutlier: true, outlierReason: 'accel' };
           rawTrackRef.current.push(tagged);
@@ -299,29 +328,44 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
     const smoothEle = eleRef.current.push(rawPt.ele);
     const prevFiltered = filteredTrackRef.current[filteredTrackRef.current.length - 1];
 
-    // Auto-pause detection based on smoothed speed
-    const isSlow = cfg.autoPause && filteredTrackRef.current.length > 5 && smoothed.speed < cfg.autoPauseSpeedMs;
-    isAutoPausedRef.current = isSlow;
-
-    // 4) Stationary drift suppression
+    // 4) Stationary drift suppression & auto-pause movement clock
     if (cfg.preset !== 'raw' && prevFiltered) {
       const movedM = haversineDistanceM(prevFiltered, smoothed);
-      const effectiveMin = Math.min(8, Math.max(cfg.minMoveM, acc * 0.16));
+      const effectiveMin = Math.min(9, Math.max(effectiveMinMoveM, acc * 0.14));
       if (movedM < effectiveMin) {
         stationaryRef.current++;
         tagged = { ...tagged, isOutlier: true, outlierReason: 'stationary' };
         rawTrackRef.current.push(tagged);
+        const idleMs = Date.now() - lastMovementWallMsRef.current;
+        const shouldAutoPause = cfg.autoPause && !isSimulatingRef.current && idleMs >= 4500;
+        isAutoPausedRef.current = shouldAutoPause;
         setState((prev) => ({
           ...prev,
           gpsStatus: classifyAccuracy(acc),
-          isAutoPaused: isSlow,
-          currentSpeedMs: isSlow ? 0 : prev.currentSpeedMs,
-          currentPaceSecPerKm: isSlow ? 0 : prev.currentPaceSecPerKm,
+          isAutoPaused: shouldAutoPause,
+          currentSpeedMs: shouldAutoPause ? 0 : prev.currentSpeedMs,
+          currentPaceSecPerKm: shouldAutoPause ? 0 : prev.currentPaceSecPerKm,
           stationaryFiltered: stationaryRef.current,
           rawTrack: [...rawTrackRef.current],
         }));
         return;
       }
+    }
+
+    // Real movement detected — refresh auto-pause movement timestamp!
+    const movedSpeedCheck =
+      !prevFiltered ||
+      smoothed.speed >= effectiveAutoPauseSpeed * 0.8 ||
+      (typeof rawPt.speed === 'number' && rawPt.speed >= effectiveAutoPauseSpeed * 0.8);
+    if (movedSpeedCheck || isSimulatingRef.current) {
+      lastMovementWallMsRef.current = Date.now();
+      isAutoPausedRef.current = false;
+    }
+
+    const isSlow = cfg.autoPause && !isSimulatingRef.current && filteredTrackRef.current.length >= 2 && smoothed.speed < effectiveAutoPauseSpeed * 0.7;
+    if (isSlow) {
+      const idleMs = Date.now() - lastMovementWallMsRef.current;
+      isAutoPausedRef.current = idleMs >= 4500;
     }
 
     const heading = prevFiltered ? bearingDeg(prevFiltered, smoothed) : rawPt.heading ?? 0;
@@ -342,9 +386,10 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
     const distM = totalTrackDistanceM(filteredTrackRef.current);
     const rawDistM = totalTrackDistanceM(rawTrackRef.current);
 
-    // Robust median-smoothed speed fused with Kalman/Doppler speed
-    const curSpeedMs = isSlow ? 0 : estimateRollingSpeedMs(filteredTrackRef.current, 6);
-    const curPace = isSlow ? 0 : speedMsToPaceSecPerKm(curSpeedMs);
+    const curSpeedMs = isAutoPausedRef.current
+      ? 0
+      : estimateRollingSpeedMs(filteredTrackRef.current, 6, undefined, 10, profile.maxSpeedMs);
+    const curPace = isAutoPausedRef.current ? 0 : speedMsToPaceSecPerKm(curSpeedMs);
     const movingTimeS = isSimulatingRef.current
       ? Math.max(
           1,
@@ -359,9 +404,12 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
       ...prev,
       currentPosition: accepted,
       rawAccuracyM: Number(acc.toFixed(1)),
+      hasLiveFix: true,
+      permissionState: 'granted',
       gpsStatus: classifyAccuracy(acc),
       gpsError: null,
-      isAutoPaused: isSlow,
+      saveWarning: null,
+      isAutoPaused: isAutoPausedRef.current,
       distanceM: distM,
       rawDistanceM: rawDistM,
       eleGainM: Math.round(eleRef.current.gainM),
@@ -537,29 +585,42 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
     };
   }, [startLiveWatch]);
 
-  // Moving/elapsed timer (only increments wall clock for live GPS runs; simulation syncs its own clock!)
+  // Moving/elapsed timer with REAL wall-clock auto-pause when GPS stops moving!
   useEffect(() => {
     if (state.status !== 'recording' && state.status !== 'paused') return;
     if (state.isSimulating) return;
     const timer = window.setInterval(() => {
       elapsedSRef.current += 1;
+
+      const cfg = configRef.current;
+      const profile = ACTIVITY_PROFILES[activityRef.current];
+      const idleMs = Date.now() - lastMovementWallMsRef.current;
+
+      // Trigger auto-pause even if the OS stops sending watchPosition updates while stationary!
+      if (state.status === 'recording' && cfg.autoPause && idleMs >= 4500) {
+        isAutoPausedRef.current = true;
+      }
+
       if (state.status === 'recording' && !isAutoPausedRef.current) {
         movingSRef.current += 1;
       }
+
       const decayedSpeed =
         state.status === 'recording' && !isAutoPausedRef.current
-          ? estimateRollingSpeedMs(filteredTrackRef.current, 6, Date.now(), 8)
+          ? estimateRollingSpeedMs(filteredTrackRef.current, 6, Date.now(), 6, profile.maxSpeedMs)
           : 0;
       const decayedPace = speedMsToPaceSecPerKm(decayedSpeed);
 
       setState((prev) => {
-        const avgPace = prev.distanceM >= 25 && movingSRef.current > 0
-          ? movingSRef.current / (prev.distanceM / 1000)
-          : 0;
+        const avgPace =
+          prev.distanceM >= 25 && movingSRef.current > 0
+            ? movingSRef.current / (prev.distanceM / 1000)
+            : 0;
         return {
           ...prev,
           elapsedS: elapsedSRef.current,
           movingS: movingSRef.current,
+          isAutoPaused: isAutoPausedRef.current,
           currentSpeedMs: Number(decayedSpeed.toFixed(2)),
           currentPaceSecPerKm: decayedPace,
           avgPaceSecPerKm: avgPace,
@@ -634,21 +695,45 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
   const beginRecordingInternal = useCallback((simulate: boolean) => {
     resetBuffers();
     isSimulatingRef.current = simulate;
+    statusRef.current = 'recording'; // update synchronously so immediate GPS callbacks are NEVER dropped!
+    lastMovementWallMsRef.current = Date.now();
+
     if (simulate) {
       const tpl = LIVE_SIM_TEMPLATES[Math.floor(Math.random() * LIVE_SIM_TEMPLATES.length)];
+      const isRide = activityRef.current === 'ride';
       simPointsRef.current = generateSimulatedTrack(
-        { ...tpl, seed: Math.floor(Math.random() * 10000) + 1 },
+        {
+          ...tpl,
+          // Cycling runs ~2x faster (~25–30 km/h) than running
+          paceSecPerPoint: isRide ? tpl.paceSecPerPoint * 0.48 : tpl.paceSecPerPoint,
+          seed: Math.floor(Math.random() * 10000) + 1,
+        },
         Date.now()
       );
       simIdxRef.current = 0;
+    } else if (bestIdleFixRef.current && bestIdleFixRef.current.accuracy <= 150) {
+      // Seed point #0 immediately from the locked GPS fix so recording visibly starts at your exact spot!
+      const seedPt = { ...bestIdleFixRef.current, time: Date.now() };
+      rawTrackRef.current = [seedPt];
+      filteredTrackRef.current = [seedPt];
+      lastAcceptedRawRef.current = seedPt;
+      kalmanRef.current.process(seedPt);
+      eleRef.current.push(seedPt.ele);
     }
+
     requestWakeLock();
     triggerHaptic(voiceHaptics);
     setState((prev) => ({
       ...EMPTY_STATE,
       status: 'recording',
+      activityType: activityRef.current,
+      permissionState: prev.permissionState,
+      hasLiveFix: simulate ? true : prev.hasLiveFix,
+      rawAccuracyM: simulate ? 5 : prev.rawAccuracyM,
       gpsStatus: simulate ? 'excellent' : prev.gpsStatus,
       currentPosition: simulate ? simPointsRef.current[0] : prev.currentPosition,
+      rawTrack: [...rawTrackRef.current],
+      filteredTrack: [...filteredTrackRef.current],
       isSimulating: simulate,
     }));
   }, [resetBuffers, requestWakeLock, voiceHaptics]);
@@ -674,12 +759,16 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
 
   const pauseRun = useCallback(() => {
     triggerHaptic(voiceHaptics);
-    setState((prev) => ({ ...prev, status: 'paused' }));
+    statusRef.current = 'paused';
+    setState((prev) => ({ ...prev, status: 'paused', currentSpeedMs: 0, currentPaceSecPerKm: 0 }));
   }, [voiceHaptics]);
 
   const resumeRun = useCallback(() => {
     triggerHaptic(voiceHaptics);
-    setState((prev) => ({ ...prev, status: 'recording' }));
+    statusRef.current = 'recording';
+    lastMovementWallMsRef.current = Date.now();
+    isAutoPausedRef.current = false;
+    setState((prev) => ({ ...prev, status: 'recording', isAutoPaused: false }));
   }, [voiceHaptics]);
 
   const addLap = useCallback(() => {
@@ -691,14 +780,25 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
 
   const finishRun = useCallback((customName?: string): RunRecord | null => {
     isSimulatingRef.current = false;
+    statusRef.current = 'idle';
     releaseWakeLock();
     const filtered = [...filteredTrackRef.current];
     const raw = [...rawTrackRef.current];
     if (filtered.length < 2) {
-      setState((prev) => ({ ...EMPTY_STATE, currentPosition: prev.currentPosition, gpsStatus: prev.gpsStatus }));
+      setState((prev) => ({
+        ...EMPTY_STATE,
+        activityType: activityRef.current,
+        permissionState: prev.permissionState,
+        hasLiveFix: prev.hasLiveFix,
+        rawAccuracyM: prev.rawAccuracyM,
+        currentPosition: prev.currentPosition,
+        gpsStatus: prev.gpsStatus,
+        saveWarning: 'Not enough GPS movement recorded (need at least 2 points). Move outdoors or try Demo mode.',
+      }));
       return null;
     }
 
+    const profile = ACTIVITY_PROFILES[activityRef.current];
     const distanceM = totalTrackDistanceM(filtered);
     const rawDistanceM = totalTrackDistanceM(raw);
     const driftRemovedM = Math.max(0, rawDistanceM - distanceM);
@@ -736,7 +836,8 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
     const tod = hour < 11 ? 'Morning' : hour < 16 ? 'Midday' : hour < 20 ? 'Evening' : 'Night';
     const record: RunRecord = {
       id: `run_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      name: customName?.trim() || `${tod} Solo Run`,
+      name: customName?.trim() || `${tod} Solo ${profile.noun}`,
+      activityType: activityRef.current,
       createdAt: startTimeRef.current || Date.now(),
       durationS,
       elapsedS: Math.max(durationS, elapsedSRef.current),
@@ -746,7 +847,7 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
       eleLossM: Math.round(eleRef.current.lossM),
       avgPaceSecPerKm: avgPace,
       bestPaceSecPerKm: bestPace,
-      calories: Math.round((distanceM / 1000) * 63),
+      calories: Math.round((distanceM / 1000) * profile.caloriesPerKm),
       rawTrack: raw,
       filteredTrack: filtered,
       laps: [...lapsRef.current],
@@ -759,6 +860,10 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
     triggerHaptic(voiceHaptics);
     setState((prev) => ({
       ...EMPTY_STATE,
+      activityType: activityRef.current,
+      permissionState: prev.permissionState,
+      hasLiveFix: prev.hasLiveFix,
+      rawAccuracyM: prev.rawAccuracyM,
       currentPosition: prev.currentPosition,
       gpsStatus: prev.gpsStatus,
     }));
@@ -767,9 +872,15 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
 
   const discardRun = useCallback(() => {
     isSimulatingRef.current = false;
+    statusRef.current = 'idle';
+    isAutoPausedRef.current = false;
     releaseWakeLock();
     setState((prev) => ({
       ...EMPTY_STATE,
+      activityType: activityRef.current,
+      permissionState: prev.permissionState,
+      hasLiveFix: prev.hasLiveFix,
+      rawAccuracyM: prev.rawAccuracyM,
       currentPosition: prev.currentPosition,
       gpsStatus: prev.gpsStatus,
     }));

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Bike,
   Compass,
   Flag,
+  Footprints,
   Layers,
   MapPin,
   Mountain,
@@ -28,7 +30,7 @@ import {
   searchPlaces,
   type PlaceSearchResult,
 } from '../lib/routing';
-import type { AppSettings, MapLayerId, RunRecord } from '../types';
+import type { ActivityType, AppSettings, MapLayerId, RunRecord } from '../types';
 import type { TrackerState } from '../hooks/useTracker';
 import { RouteMap } from '../components/RouteMap';
 import { LayerPicker } from '../components/LayerPicker';
@@ -49,6 +51,8 @@ import { MAP_LAYERS } from '../lib/maps';
 interface RecordViewProps {
   settings: AppSettings;
   tracker: TrackerState;
+  activityType: ActivityType;
+  onChangeActivity: (type: ActivityType) => void;
   activeLayer: MapLayerId;
   onChangeLayer: (id: MapLayerId) => void;
   onToggle3D: () => void;
@@ -67,6 +71,8 @@ interface RecordViewProps {
 export function RecordView({
   settings,
   tracker,
+  activityType,
+  onChangeActivity,
   activeLayer,
   onChangeLayer,
   onToggle3D,
@@ -118,13 +124,15 @@ export function RecordView({
     ? classifyFixSource(tracker.currentPosition.accuracy)
     : null;
 
+  const isRide = activityType === 'ride';
   const destStats =
     destination && tracker.currentPosition
       ? destinationMetrics(
           tracker.currentPosition,
           destination,
           destination.routeDistanceM,
-          tracker.currentSpeedMs
+          tracker.currentSpeedMs,
+          isRide
         )
       : null;
 
@@ -140,7 +148,7 @@ export function RecordView({
       const swLon = Math.min(tracker.currentPosition.lon, lon);
       const neLon = Math.max(tracker.currentPosition.lon, lon);
       setJumpToBounds([swLon - 0.004, swLat - 0.004, neLon + 0.004, neLat + 0.004]);
-      const route = await fetchFootRoute(tracker.currentPosition, { lat, lon });
+      const route = await fetchFootRoute(tracker.currentPosition, { lat, lon }, isRide ? 'bike' : 'foot');
       if (route) {
         setDestination({
           lat,
@@ -181,7 +189,7 @@ export function RecordView({
   const handleOpenFinish = () => {
     const hour = new Date().getHours();
     const tod = hour < 11 ? 'Morning' : hour < 16 ? 'Midday' : hour < 20 ? 'Evening' : 'Night';
-    setRunTitle(`${tod} Solo Run`);
+    setRunTitle(`${tod} Solo ${isRide ? 'Ride' : 'Run'}`);
     setSavePromptOpen(true);
   };
 
@@ -592,8 +600,8 @@ export function RecordView({
           {isActive ? (
             <>
               {tracker.isAutoPaused && tracker.status === 'recording' && (
-                <div className="mb-2 text-center text-[10px] font-mono-num font-bold uppercase tracking-[0.22em] text-amber-300">
-                  AUTO-PAUSED · DRIFT LOCKED
+                <div className="mb-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-400/35 text-center text-[10px] font-mono-num font-bold uppercase tracking-[0.22em] text-amber-300">
+                  AUTO-PAUSED · GPS NOT MOVING
                 </div>
               )}
 
@@ -610,10 +618,12 @@ export function RecordView({
 
                 <div className="col-span-4 text-center">
                   <div className="text-[9px] font-mono-num uppercase tracking-[0.2em] text-[var(--muted-foreground)]">
-                    Pace {paceUnitLabel(settings.units)}
+                    {isRide ? `Speed (${speedUnitLabel(settings.units)})` : `Pace ${paceUnitLabel(settings.units)}`}
                   </div>
                   <div className="font-display text-4xl sm:text-5xl font-black leading-[0.92] text-[var(--primary)] mt-0.5">
-                    {formatPace(tracker.currentPaceSecPerKm || tracker.avgPaceSecPerKm, settings.units)}
+                    {isRide
+                      ? formatSpeed(tracker.currentSpeedMs, settings.units)
+                      : formatPace(tracker.currentPaceSecPerKm || tracker.avgPaceSecPerKm, settings.units)}
                   </div>
                 </div>
 
@@ -676,6 +686,34 @@ export function RecordView({
             </>
           ) : (
             <div className="flex flex-col gap-3">
+              {tracker.saveWarning && (
+                <div className="rounded-xl bg-amber-500/15 border border-amber-400/40 px-3 py-2 text-[11px] font-mono-num text-amber-200">
+                  {tracker.saveWarning}
+                </div>
+              )}
+
+              {/* Run / Cycle activity toggle */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[var(--card-elevated)] border border-[var(--border)]">
+                <button
+                  onClick={() => onChangeActivity('run')}
+                  className={`h-9 rounded-xl font-display text-sm font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all ${
+                    !isRide ? 'bg-[var(--primary)] text-white shadow' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                  }`}
+                >
+                  <Footprints className="w-3.5 h-3.5" />
+                  Run
+                </button>
+                <button
+                  onClick={() => onChangeActivity('ride')}
+                  className={`h-9 rounded-xl font-display text-sm font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all ${
+                    isRide ? 'bg-[var(--primary)] text-white shadow' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                  }`}
+                >
+                  <Bike className="w-3.5 h-3.5" />
+                  Cycle
+                </button>
+              </div>
+
               {/* Ask for location clearly when we don't have a live GPS lock yet */}
               {!tracker.hasLiveFix && !tracker.isSimulating && (
                 <div className="rounded-2xl bg-[var(--emerald)]/10 border border-[var(--emerald)]/35 p-3 flex items-center justify-between gap-3">
@@ -722,7 +760,7 @@ export function RecordView({
                   className="flex-1 h-13 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white font-display text-xl font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-[0_10px_30px_rgba(255,69,0,0.4)] active:scale-[0.98] transition-all"
                 >
                   <Play className="w-5 h-5 fill-current" />
-                  Begin Session
+                  Start {isRide ? 'Ride' : 'Run'}
                 </button>
                 <button
                   onClick={() => onStart(true)}

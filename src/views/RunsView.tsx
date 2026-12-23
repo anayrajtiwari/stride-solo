@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowUpRight, Mountain, Search, ShieldCheck, Upload } from 'lucide-react';
+import { ArrowUpRight, Bike, Footprints, Mountain, Search, ShieldCheck, Upload } from 'lucide-react';
 import type { AppSettings, RunRecord } from '../types';
 import { MiniRouteSvg } from '../components/MiniRouteSvg';
 import {
@@ -24,19 +24,24 @@ interface RunsViewProps {
 
 export function RunsView({ runs, settings, onSelectRun, onImportRun }: RunsViewProps) {
   const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'run' | 'ride'>('all');
   const [importError, setImportError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const filteredRuns = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return runs;
-    return runs.filter(
-      (r) =>
+    return runs.filter((r) => {
+      const act = r.activityType || 'run';
+      if (typeFilter !== 'all' && act !== typeFilter) return false;
+      if (!q) return true;
+      return (
         r.name.toLowerCase().includes(q) ||
         (r.notes && r.notes.toLowerCase().includes(q)) ||
-        r.source.toLowerCase().includes(q)
-    );
-  }, [runs, query]);
+        r.source.toLowerCase().includes(q) ||
+        act.includes(q)
+      );
+    });
+  }, [runs, query, typeFilter]);
 
   const totalDistM = useMemo(() => runs.reduce((s, r) => s + r.distanceM, 0), [runs]);
   const totalDriftM = useMemo(() => runs.reduce((s, r) => s + r.accuracyStats.driftRemovedM, 0), [runs]);
@@ -87,15 +92,30 @@ export function RunsView({ runs, settings, onSelectRun, onImportRun }: RunsViewP
           </div>
         )}
 
-        <div className="relative mb-5">
-          <Search className="w-4 h-4 text-[var(--muted-foreground)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter by title, trail, or source…"
-            className="w-full h-11 pl-10 pr-4 rounded-2xl instrument-card text-sm focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-          />
+        <div className="flex flex-col sm:flex-row gap-2 mb-5">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-[var(--muted-foreground)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter runs & rides…"
+              className="w-full h-11 pl-10 pr-4 rounded-2xl instrument-card text-sm focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl instrument-card shrink-0">
+            {(['all', 'run', 'ride'] as const).map((f) => (
+              <button
+                key={f}
+                onClick={() => setTypeFilter(f)}
+                className={`h-9 px-3 rounded-xl font-display text-xs font-extrabold uppercase tracking-wider transition-all ${
+                  typeFilter === f ? 'bg-[var(--primary)] text-white' : 'text-[var(--muted-foreground)]'
+                }`}
+              >
+                {f === 'all' ? 'All' : f === 'run' ? 'Runs' : 'Rides'}
+              </button>
+            ))}
+          </div>
         </div>
 
         {filteredRuns.length === 0 ? (
@@ -122,9 +142,12 @@ export function RunsView({ runs, settings, onSelectRun, onImportRun }: RunsViewP
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 text-[10px] font-mono-num text-[var(--muted-foreground)] uppercase tracking-wider">
-                        <span>{formatRelativeDate(run.createdAt)}</span>
+                        <span className="inline-flex items-center gap-1 text-[var(--volt)] font-bold">
+                          {run.activityType === 'ride' ? <Bike className="w-3 h-3" /> : <Footprints className="w-3 h-3" />}
+                          {run.activityType === 'ride' ? 'RIDE' : 'RUN'}
+                        </span>
                         <span>·</span>
-                        <span className="text-[var(--primary)]">{run.source}</span>
+                        <span>{formatRelativeDate(run.createdAt)}</span>
                       </div>
                       <h3 className="font-display text-2xl font-extrabold uppercase tracking-tight leading-none mt-1 truncate">
                         {run.name}

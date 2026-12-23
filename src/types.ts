@@ -17,6 +17,8 @@ export type MapLayerId =
 
 export type GpsPreset = 'balanced' | 'strict' | 'trail' | 'raw';
 
+export type ActivityType = 'run' | 'ride';
+
 export type UnitSystem = 'metric' | 'imperial';
 
 export type AppTheme = 'dark' | 'light';
@@ -68,6 +70,7 @@ export interface GpsAccuracyStats {
 export interface RunRecord {
   id: string;
   name: string;
+  activityType?: ActivityType;
   notes?: string;
   createdAt: number; // start epoch ms
   durationS: number; // moving time in seconds
@@ -111,6 +114,7 @@ export interface FilterConfig {
 export interface AppSettings {
   units: UnitSystem;
   theme: AppTheme;
+  defaultActivity: ActivityType;
   defaultLayer: MapLayerId;
   terrain3dEnabled: boolean;
   trailsOverlay: boolean;
