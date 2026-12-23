@@ -1,0 +1,444 @@
+import { useEffect, useMemo, useRef } from 'react';
+import * as maplibregl from 'maplibre-gl';
+import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import type { CustomMapConfig, GpsPoint, MapLayerId } from '../types';
+import { buildMapStyle, MAP_LAYERS } from '../lib/maps';
+import { registerOfflineTileProtocol } from '../lib/offline-maps';
+import { paceToColor } from '../lib/format';
+import { haversineDistanceM } from '../lib/gps-filter';
+
+interface RouteMapProps {
+  layerId: MapLayerId;
+  customMap: CustomMapConfig;
+  terrain3d: boolean;
+  trailsOverlay?: boolean;
+  showRawOverlay: boolean;
+  filteredTrack: GpsPoint[];
+  rawTrack: GpsPoint[];
+  currentPosition?: GpsPoint | null;
+  followUser?: boolean;
+  replayIndex?: number | null;
+  chaseCamera?: boolean;
+  fitTrigger?: number;
+  jumpToBounds?: [number, number, number, number] | null;
+  className?: string;
+  onMapReady?: (map: MapLibreMap) => void;
+  onBoundsChange?: (bounds: [number, number, number, number], zoom: number) => void;
+}
+
+function buildPaceSegmentsGeoJson(track: GpsPoint[], maxIdx?: number) {
+  const limit = maxIdx !== undefined ? Math.min(track.length - 1, Math.max(0, maxIdx)) : track.length - 1;
+  const features: Array<{
+    type: 'Feature';
+    properties: { color: string };
+    geometry: { type: 'LineString'; coordinates: [number, number][] };
+  }> = [];
+  if (limit < 1) {
+    return { type: 'FeatureCollection' as const, features };
+  }
+
+  for (let i = 1; i <= limit; i++) {
+    const a = track[i - 1];
+    const b = track[i];
+    const d = haversineDistanceM(a, b);
+    const dt = Math.max(0.2, (b.time - a.time) / 1000);
+    const pace = d > 1 ? dt / (d / 1000) : 320;
+    features.push({
+      type: 'Feature',
+      properties: { color: paceToColor(pace) },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [a.lon, a.lat],
+          [b.lon, b.lat],
+        ],
+      },
+    });
+  }
+
+  return { type: 'FeatureCollection' as const, features };
+}
+
+function buildOutlierPointsGeoJson(rawTrack: GpsPoint[]) {
+  const features = rawTrack
+    .filter((p) => p.isOutlier && p.outlierReason !== 'stationary')
+    .map((p) => ({
+      type: 'Feature' as const,
+      properties: { reason: p.outlierReason || 'outlier' },
+      geometry: { type: 'Point' as const, coordinates: [p.lon, p.lat] as [number, number] },
+    }));
+  return { type: 'FeatureCollection' as const, features };
+}
+
+function buildLineGeoJson(track: GpsPoint[]) {
+  return {
+    type: 'FeatureCollection' as const,
+    features:
+      track.length >= 2
+        ? [
+            {
+              type: 'Feature' as const,
+              properties: {},
+              geometry: {
+                type: 'LineString' as const,
+                coordinates: track.map((p) => [p.lon, p.lat]),
+              },
+            },
+          ]
+        : [],
+  };
+}
+
+const SOURCE_IDS = {
+  fullGhost: 'route-ghost',
+  rawLine: 'route-raw',
+  outliers: 'route-outliers',
+  paceSegments: 'route-pace',
+};
+
+export function RouteMap({
+  layerId,
+  customMap,
+  terrain3d,
+  trailsOverlay = false,
+  showRawOverlay,
+  filteredTrack,
+  rawTrack,
+  currentPosition,
+  followUser = false,
+  replayIndex = null,
+  chaseCamera = false,
+  fitTrigger = 0,
+  jumpToBounds = null,
+  className = '',
+  onMapReady,
+  onBoundsChange,
+}: RouteMapProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
+  const styleReadyRef = useRef(false);
+  const runnerMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const startMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const endMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const hasAutoFittedRef = useRef(false);
+
+  const dataRef = useRef({ filteredTrack, rawTrack, showRawOverlay, replayIndex });
+  dataRef.current = { filteredTrack, rawTrack, showRawOverlay, replayIndex };
+
+  const activeLayerMeta = useMemo(
+    () => MAP_LAYERS.find((l) => l.id === layerId) ?? MAP_LAYERS[0],
+    [layerId]
+  );
+
+  const syncRouteLayers = () => {
+    const map = mapRef.current;
+    if (!map || !styleReadyRef.current) return;
+    const { filteredTrack: fTrack, rawTrack: rTrack, showRawOverlay: rawOn, replayIndex: rIdx } = dataRef.current;
+
+    const ensureSource = (id: string, data: Parameters<GeoJSONSource['setData']>[0]) => {
+      const src = map.getSource(id) as GeoJSONSource | undefined;
+      if (src) {
+        src.setData(data);
+      } else {
+        map.addSource(id, { type: 'geojson', data });
+      }
+    };
+
+    ensureSource(SOURCE_IDS.fullGhost, buildLineGeoJson(fTrack));
+    ensureSource(SOURCE_IDS.rawLine, buildLineGeoJson(rawOn ? rTrack : []));
+    ensureSource(SOURCE_IDS.outliers, buildOutlierPointsGeoJson(rawOn ? rTrack : []));
+    ensureSource(
+      SOURCE_IDS.paceSegments,
+      buildPaceSegmentsGeoJson(fTrack, rIdx !== null && rIdx !== undefined ? rIdx : undefined)
+    );
+
+    if (!map.getLayer('route-raw-line')) {
+      map.addLayer({
+        id: 'route-raw-line',
+        type: 'line',
+        source: SOURCE_IDS.rawLine,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': '#ffb020',
+          'line-width': 2,
+          'line-dasharray': [2, 2.5],
+          'line-opacity': 0.72,
+        },
+      });
+    }
+
+    if (!map.getLayer('route-ghost-line')) {
+      map.addLayer({
+        id: 'route-ghost-line',
+        type: 'line',
+        source: SOURCE_IDS.fullGhost,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': '#f3f0e8',
+          'line-width': 3.5,
+          'line-opacity': 0.22,
+        },
+      });
+    }
+
+    if (!map.getLayer('route-pace-glow')) {
+      map.addLayer({
+        id: 'route-pace-glow',
+        type: 'line',
+        source: SOURCE_IDS.paceSegments,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': ['get', 'color'],
+          'line-width': 13,
+          'line-blur': 7,
+          'line-opacity': 0.32,
+        },
+      });
+    }
+
+    if (!map.getLayer('route-pace-casing')) {
+      map.addLayer({
+        id: 'route-pace-casing',
+        type: 'line',
+        source: SOURCE_IDS.paceSegments,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': '#050608',
+          'line-width': 7.5,
+          'line-opacity': 0.68,
+        },
+      });
+    }
+
+    if (!map.getLayer('route-pace-line')) {
+      map.addLayer({
+        id: 'route-pace-line',
+        type: 'line',
+        source: SOURCE_IDS.paceSegments,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': ['get', 'color'],
+          'line-width': 4.4,
+          'line-opacity': 1,
+        },
+      });
+    }
+
+    if (!map.getLayer('route-outlier-dots')) {
+      map.addLayer({
+        id: 'route-outlier-dots',
+        type: 'circle',
+        source: SOURCE_IDS.outliers,
+        paint: {
+          'circle-radius': 4,
+          'circle-color': '#ff3b47',
+          'circle-stroke-width': 1.5,
+          'circle-stroke-color': '#050608',
+          'circle-opacity': 0.92,
+        },
+      });
+    }
+  };
+
+  useEffect(() => {
+    registerOfflineTileProtocol();
+    if (!containerRef.current || mapRef.current) return;
+
+    const initialCenter: [number, number] =
+      filteredTrack.length > 0
+        ? [filteredTrack[0].lon, filteredTrack[0].lat]
+        : currentPosition
+        ? [currentPosition.lon, currentPosition.lat]
+        : [-73.9712, 40.7735];
+
+    const map = new maplibregl.Map({
+      container: containerRef.current,
+      style: buildMapStyle(layerId, customMap, terrain3d, trailsOverlay),
+      center: initialCenter,
+      zoom: filteredTrack.length > 0 ? 14 : 13,
+      pitch: activeLayerMeta.defaultPitch ?? (terrain3d ? 55 : 0),
+      bearing: 0,
+      maxPitch: 75,
+      attributionControl: { compact: true },
+    });
+
+    const emitBounds = () => {
+      if (!onBoundsChange) return;
+      const b = map.getBounds();
+      onBoundsChange([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], map.getZoom());
+    };
+
+    map.on('style.load', () => {
+      styleReadyRef.current = true;
+      syncRouteLayers();
+    });
+
+    map.on('load', () => {
+      emitBounds();
+      onMapReady?.(map);
+    });
+
+    map.on('moveend', emitBounds);
+
+    mapRef.current = map;
+
+    const resizeObserver = new ResizeObserver(() => map.resize());
+    resizeObserver.observe(containerRef.current);
+
+    return () => {
+      resizeObserver.disconnect();
+      runnerMarkerRef.current?.remove();
+      startMarkerRef.current?.remove();
+      endMarkerRef.current?.remove();
+      runnerMarkerRef.current = null;
+      startMarkerRef.current = null;
+      endMarkerRef.current = null;
+      map.remove();
+      mapRef.current = null;
+      styleReadyRef.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const isFirstStyleRef = useRef(true);
+  useEffect(() => {
+    if (isFirstStyleRef.current) {
+      isFirstStyleRef.current = false;
+      return;
+    }
+    const map = mapRef.current;
+    if (!map) return;
+    styleReadyRef.current = false;
+    map.setStyle(buildMapStyle(layerId, customMap, terrain3d, trailsOverlay));
+    map.once('style.load', () => {
+      styleReadyRef.current = true;
+      syncRouteLayers();
+    });
+    const targetPitch = activeLayerMeta.defaultPitch ?? (terrain3d ? 55 : 0);
+    map.easeTo({ pitch: targetPitch, duration: 560 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layerId, customMap.url, customMap.apiKey, customMap.mode, terrain3d, trailsOverlay]);
+
+  useEffect(() => {
+    syncRouteLayers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredTrack, rawTrack, showRawOverlay, replayIndex]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !jumpToBounds) return;
+    map.fitBounds(
+      [
+        [jumpToBounds[0], jumpToBounds[1]],
+        [jumpToBounds[2], jumpToBounds[3]],
+      ],
+      { padding: 36, duration: 750 }
+    );
+  }, [jumpToBounds]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || filteredTrack.length < 2) return;
+    if (replayIndex !== null && chaseCamera) return;
+    if (hasAutoFittedRef.current && fitTrigger === 0) return;
+
+    const bounds = new maplibregl.LngLatBounds();
+    for (const p of filteredTrack) bounds.extend([p.lon, p.lat]);
+    map.fitBounds(bounds, {
+      padding: { top: 96, bottom: 184, left: 48, right: 48 },
+      maxZoom: 16,
+      duration: hasAutoFittedRef.current ? 700 : 0,
+    });
+    hasAutoFittedRef.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredTrack.length >= 2, fitTrigger]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (filteredTrack.length >= 1) {
+      const first = filteredTrack[0];
+      if (!startMarkerRef.current) {
+        const el = document.createElement('div');
+        el.style.cssText = 'width:12px;height:12px;border-radius:9999px;background:#00e58f;border:2px solid #050608;box-shadow:0 0 12px rgba(0,229,143,0.8);';
+        startMarkerRef.current = new maplibregl.Marker({ element: el }).setLngLat([first.lon, first.lat]).addTo(map);
+      } else {
+        startMarkerRef.current.setLngLat([first.lon, first.lat]);
+      }
+    } else if (startMarkerRef.current) {
+      startMarkerRef.current.remove();
+      startMarkerRef.current = null;
+    }
+
+    if (filteredTrack.length >= 2 && replayIndex === null) {
+      const last = filteredTrack[filteredTrack.length - 1];
+      if (!endMarkerRef.current) {
+        const el = document.createElement('div');
+        el.style.cssText = 'width:13px;height:13px;border-radius:9999px;background:#ff4500;border:2.5px solid #f3f0e8;box-shadow:0 0 14px rgba(255,69,0,0.85);';
+        endMarkerRef.current = new maplibregl.Marker({ element: el }).setLngLat([last.lon, last.lat]).addTo(map);
+      } else {
+        endMarkerRef.current.setLngLat([last.lon, last.lat]);
+      }
+    } else if (endMarkerRef.current) {
+      endMarkerRef.current.remove();
+      endMarkerRef.current = null;
+    }
+  }, [filteredTrack, replayIndex]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const puckPt =
+      replayIndex !== null && filteredTrack[replayIndex]
+        ? filteredTrack[replayIndex]
+        : currentPosition;
+
+    if (!puckPt) {
+      runnerMarkerRef.current?.remove();
+      runnerMarkerRef.current = null;
+      return;
+    }
+
+    if (!runnerMarkerRef.current) {
+      const wrapper = document.createElement('div');
+      wrapper.style.cssText = 'position:relative;width:22px;height:22px;';
+      wrapper.innerHTML = `
+        <div class="${replayIndex !== null ? 'runner-glow-ring' : 'gps-pulse-ring'}"
+          style="position:absolute;left:50%;top:50%;width:30px;height:30px;border-radius:9999px;background:rgba(255,69,0,0.48);pointer-events:none;"></div>
+        <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:15px;height:15px;border-radius:9999px;background:#ff4500;border:2.5px solid #f3f0e8;box-shadow:0 0 16px rgba(255,69,0,0.8);"></div>
+      `;
+      runnerMarkerRef.current = new maplibregl.Marker({ element: wrapper })
+        .setLngLat([puckPt.lon, puckPt.lat])
+        .addTo(map);
+    } else {
+      runnerMarkerRef.current.setLngLat([puckPt.lon, puckPt.lat]);
+    }
+
+    if (chaseCamera && replayIndex !== null) {
+      map.easeTo({
+        center: [puckPt.lon, puckPt.lat],
+        zoom: Math.max(map.getZoom(), 15.2),
+        pitch: 58,
+        bearing: puckPt.heading ?? map.getBearing(),
+        duration: 240,
+        easing: (t) => t,
+      });
+    } else if (followUser && currentPosition) {
+      map.easeTo({
+        center: [currentPosition.lon, currentPosition.lat],
+        zoom: Math.max(map.getZoom(), 15.5),
+        duration: 450,
+      });
+    }
+  }, [currentPosition, filteredTrack, replayIndex, chaseCamera, followUser]);
+
+  return (
+    <div
+      ref={containerRef}
+      className={`w-full h-full relative select-none ${className}`}
+      aria-label="Interactive open-source running map"
+    />
+  );
+}

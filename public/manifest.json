@@ -1,0 +1,19 @@
+{
+  "name": "StrideSolo — Precision Solo Running",
+  "short_name": "StrideSolo",
+  "description": "Zero-login solo runner GPS tracker with Kalman filtering, every map layer, 3D flyover replay, and direct repo auto-updates.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09090b",
+  "theme_color": "#ff5a1f",
+  "categories": ["fitness", "sports", "navigation"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
