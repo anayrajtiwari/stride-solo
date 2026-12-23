@@ -393,68 +393,50 @@ export function RunDetailView({
             </div>
           </div>
 
-          {/* Monumental KPI strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {/* Clean Activity Metrics */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
               { label: 'Distance', value: formatDistance(run.distanceM, settings.units), unit: distanceUnitLabel(settings.units) },
-              { label: 'Avg Pace', value: formatPace(run.avgPaceSecPerKm, settings.units), unit: paceUnitLabel(settings.units), accent: true },
-              { label: 'Moving Time', value: formatDuration(run.durationS), unit: 'H:M:S' },
-              { label: 'Elev Gain', value: `+${formatElevation(run.eleGainM, settings.units)}`, unit: elevationUnitLabel(settings.units), emerald: true },
+              { label: run.activityType === 'ride' ? 'Avg speed' : 'Avg pace', value: run.activityType === 'ride' ? formatSpeed(run.durationS > 0 ? run.distanceM / run.durationS : 0, settings.units) : formatPace(run.avgPaceSecPerKm, settings.units), unit: run.activityType === 'ride' ? speedUnitLabel(settings.units) : paceUnitLabel(settings.units) },
+              { label: 'Moving time', value: formatDuration(run.durationS), unit: 'elapsed' },
+              { label: 'Elevation', value: `+${formatElevation(run.eleGainM, settings.units)}`, unit: elevationUnitLabel(settings.units) },
             ].map((stat) => (
-              <div key={stat.label} className="rounded-2xl instrument-card p-3.5">
-                <div className="text-[9px] font-mono-num uppercase tracking-[0.2em] text-[var(--muted-foreground)]">
-                  {stat.label}
-                </div>
-                <div
-                  className={`font-display text-4xl font-black italic leading-none mt-1 ${
-                    stat.accent ? 'text-[var(--primary)]' : stat.emerald ? 'text-[var(--emerald)]' : ''
-                  }`}
-                >
+              <div key={stat.label} className="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4">
+                <div className="text-[11px] text-[var(--muted-foreground)]">{stat.label}</div>
+                <div className="font-display text-3xl font-bold tracking-tight leading-tight mt-1 tabular-nums">
                   {stat.value}
                 </div>
-                <div className="text-[9px] font-mono-num text-[var(--muted-foreground)] uppercase mt-1">{stat.unit}</div>
+                <div className="text-[11px] text-[var(--muted-foreground)]">{stat.unit}</div>
               </div>
             ))}
           </div>
 
-          {/* Effort & Extended Strava-Style Stats */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {/* Secondary Stats */}
+          <div className="rounded-3xl bg-[var(--card)] border border-[var(--border)] p-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
             {[
-              { label: 'Effort Load', value: String(insights.effortScore), unit: 'relative', accent: true },
-              { label: 'Max Speed', value: formatSpeed(insights.maxSpeedMs, settings.units), unit: speedUnitLabel(settings.units) },
-              { label: 'Calories', value: String(run.calories), unit: 'kcal' },
-              { label: 'Consistency', value: `${insights.consistencyPct}%`, unit: `grade ${insights.avgGradePct}%`, emerald: true },
+              { label: 'Effort score', value: String(insights.effortScore), sub: 'relative load' },
+              { label: 'Max speed', value: `${formatSpeed(insights.maxSpeedMs, settings.units)} ${speedUnitLabel(settings.units)}`, sub: 'peak' },
+              { label: 'Calories', value: `${run.calories}`, sub: 'kcal est.' },
+              { label: 'Consistency', value: `${insights.consistencyPct}%`, sub: `avg grade ${insights.avgGradePct}%` },
             ].map((item) => (
-              <div key={item.label} className="rounded-2xl instrument-card p-3">
-                <div className="text-[9px] font-mono-num uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
-                  {item.label}
-                </div>
-                <div
-                  className={`font-display text-3xl font-black italic leading-none mt-1 ${
-                    item.accent ? 'text-[var(--volt)]' : item.emerald ? 'text-[var(--emerald)]' : ''
-                  }`}
-                >
-                  {item.value}
-                </div>
-                <div className="text-[9px] font-mono-num uppercase text-[var(--muted-foreground)] mt-0.5">{item.unit}</div>
+              <div key={item.label}>
+                <div className="text-[11px] text-[var(--muted-foreground)]">{item.label}</div>
+                <div className="font-display text-2xl font-semibold tracking-tight mt-0.5 tabular-nums">{item.value}</div>
+                <div className="text-[11px] text-[var(--muted-foreground)]">{item.sub}</div>
               </div>
             ))}
           </div>
 
-          {/* Unlocked Achievements */}
+          {/* Milestones */}
           {insights.badges.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {insights.badges.map((b) => (
                 <span
                   key={b.id}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono-num font-bold border ${
-                    b.tone === 'volt'
-                      ? 'bg-[var(--volt)]/14 border-[var(--volt)]/40 text-[var(--volt)]'
-                      : b.tone === 'emerald'
-                      ? 'bg-[var(--emerald)]/14 border-[var(--emerald)]/40 text-[var(--emerald)]'
-                      : b.tone === 'sky'
-                      ? 'bg-sky-500/14 border-sky-400/40 text-sky-300'
-                      : 'bg-[var(--primary)]/14 border-[var(--primary)]/40 text-[var(--primary)]'
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border ${
+                    b.tone === 'accent'
+                      ? 'bg-[var(--primary)]/12 border-[var(--primary)]/30 text-[var(--primary)]'
+                      : 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)]/85'
                   }`}
                 >
                   <Award className="w-3.5 h-3.5" />
@@ -464,19 +446,19 @@ export function RunDetailView({
             </div>
           )}
 
-          {/* Pace Zones Breakdown */}
-          <div className="rounded-2xl instrument-card p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <Flame className="w-4 h-4 text-[var(--primary)]" />
-              <h2 className="font-display text-lg font-extrabold uppercase tracking-wide">
-                Pace Zone Distribution
+          {/* Effort Zones */}
+          <div className="rounded-3xl bg-[var(--card)] border border-[var(--border)] p-5">
+            <div className="flex items-center gap-2 mb-4">
+              <Flame className="w-4 h-4 text-[var(--muted-foreground)]" />
+              <h2 className="text-sm font-semibold">
+                {run.activityType === 'ride' ? 'Speed zones' : 'Pace zones'}
               </h2>
             </div>
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2.5">
               {insights.zones.map((z) => (
-                <div key={z.id} className="flex items-center gap-3 text-[11px] font-mono-num">
-                  <span className="w-24 text-[var(--muted-foreground)] truncate">{z.label}</span>
-                  <div className="flex-1 h-4 rounded-full bg-white/5 overflow-hidden">
+                <div key={z.id} className="flex items-center gap-3 text-xs tabular-nums">
+                  <span className="w-20 text-[var(--muted-foreground)] truncate">{z.label}</span>
+                  <div className="flex-1 h-2.5 rounded-full bg-[var(--muted)]/50 overflow-hidden">
                     <motion.div
                       initial={{ scaleX: 0 }}
                       animate={{ scaleX: 1 }}
@@ -485,52 +467,10 @@ export function RunDetailView({
                       className="h-full rounded-full"
                     />
                   </div>
-                  <span className="w-10 text-right font-bold">{z.pct}%</span>
-                  <span className="w-14 text-right text-[10px] text-[var(--muted-foreground)]">{z.range}</span>
+                  <span className="w-9 text-right font-medium">{z.pct}%</span>
+                  <span className="w-16 text-right text-[11px] text-[var(--muted-foreground)] hidden sm:inline">{z.range}</span>
                 </div>
               ))}
-            </div>
-          </div>
-
-          {/* Kalman Precision Audit */}
-          <div className="rounded-2xl instrument-card border-[var(--emerald)]/30 p-4">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[var(--emerald)]" />
-                <h2 className="font-display text-lg font-extrabold uppercase tracking-wide">
-                  Kalman GPS Signal Audit
-                </h2>
-              </div>
-              <span className="px-2.5 py-0.5 rounded-full bg-[var(--emerald)]/15 text-[var(--emerald)] text-[11px] font-mono-num font-bold">
-                {run.accuracyStats.confidenceScore}% LOCK
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono-num text-xs">
-              <div>
-                <div className="text-[9px] uppercase text-[var(--muted-foreground)]">Raw → Filtered</div>
-                <div className="font-bold mt-0.5">
-                  {formatDistance(run.accuracyStats.rawDistanceM, settings.units)} → {formatDistance(run.distanceM, settings.units)}
-                </div>
-              </div>
-              <div>
-                <div className="text-[9px] uppercase text-[var(--muted-foreground)]">Drift Cut</div>
-                <div className="font-bold text-[var(--emerald)] mt-0.5">
-                  -{Math.round(run.accuracyStats.driftRemovedM)}m ({run.accuracyStats.driftRemovedPct.toFixed(1)}%)
-                </div>
-              </div>
-              <div>
-                <div className="text-[9px] uppercase text-[var(--muted-foreground)]">Spikes Rejected</div>
-                <div className="font-bold text-amber-300 mt-0.5">
-                  {run.accuracyStats.rejectedOutliers}/{run.accuracyStats.rawPoints} pts
-                </div>
-              </div>
-              <div>
-                <div className="text-[9px] uppercase text-[var(--muted-foreground)]">Avg / Best HDOP</div>
-                <div className="font-bold mt-0.5">
-                  ±{run.accuracyStats.avgAccuracyM}m / ±{run.accuracyStats.bestAccuracyM}m
-                </div>
-              </div>
             </div>
           </div>
 

@@ -132,13 +132,13 @@ export function App() {
         {/* Desktop Sidebar */}
         <aside className="hidden md:flex flex-col w-60 shrink-0 border-r border-[var(--border)] bg-[var(--card)] p-4 z-30">
           <div className="flex items-center gap-2.5 px-2 mb-7">
-            <img src="/icon.svg" alt="StrideSolo logo" className="w-9 h-9 rounded-xl shadow-lg" />
+            <img src="/icon.svg" alt="Stride" className="w-8 h-8 rounded-xl" />
             <div>
-              <div className="font-display text-2xl font-black italic uppercase tracking-tight leading-none">
-                Stride<span className="text-[var(--primary)]">Solo</span>
+              <div className="font-display text-lg font-bold tracking-tight leading-none">
+                Stride
               </div>
-              <div className="text-[9px] font-mono-num uppercase tracking-[0.2em] text-[var(--muted-foreground)] mt-0.5">
-                GPS // OFFLINE
+              <div className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
+                Run &amp; cycle
               </div>
             </div>
           </div>
@@ -154,15 +154,15 @@ export function App() {
                     setSettingsFocus(null);
                     setActiveTab(item.id);
                   }}
-                  className={`relative h-10 px-3 rounded-xl flex items-center gap-3 font-display text-base font-extrabold uppercase tracking-wider transition-colors ${
-                    active ? 'text-white' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-white/5'
+                  className={`relative h-10 px-3 rounded-xl flex items-center gap-3 text-sm font-medium transition-colors ${
+                    active ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-white/[0.04]'
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="desktopNavPill"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 rounded-xl bg-[var(--primary)] shadow-md"
+                      className="absolute inset-0 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)]"
                     />
                   )}
                   <Icon className="w-4 h-4 relative z-10" />
@@ -172,10 +172,8 @@ export function App() {
             })}
           </nav>
 
-          <div className="rounded-2xl bg-[var(--card-elevated)] border border-[var(--border)] p-3 text-[11px] font-mono-num text-[var(--muted-foreground)]">
-            <div className="font-bold text-[var(--foreground)] uppercase tracking-wider text-[10px]">Kalman Engine</div>
-            <div className="mt-1">PRESET: <span className="uppercase text-[var(--emerald)] font-bold">{settings.gps.preset}</span></div>
-            <div className="mt-0.5">{runs.length} runs saved locally</div>
+          <div className="px-3 py-2 text-[11px] text-[var(--muted-foreground)]">
+            {runs.length} {runs.length === 1 ? 'activity' : 'activities'} saved locally
           </div>
         </aside>
 
@@ -255,7 +253,7 @@ export function App() {
                       />
                     )}
                     <Icon className="w-4 h-4 relative z-10" />
-                    <span className="font-display text-[11px] font-extrabold uppercase tracking-wider leading-none relative z-10">
+                    <span className="text-[11px] font-medium leading-none relative z-10">
                       {item.label}
                     </span>
                   </button>

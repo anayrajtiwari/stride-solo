@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  CheckCircle2,
   Database,
-  DownloadCloud,
+  Download,
   HardDrive,
   Layers,
   Moon,
   RefreshCw,
-  Satellite,
   Sun,
   Trash2,
   Upload,
@@ -26,11 +24,9 @@ import {
 
 declare global {
   const __APP_VERSION__: string;
-  const __BUILD_TIME__: string;
 }
 
 const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0';
-const BUILD_TIME = typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__ : new Date().toISOString();
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -41,10 +37,10 @@ interface SettingsViewProps {
 }
 
 const PRESET_INFO: { id: GpsPreset; label: string; desc: string }[] = [
-  { id: 'balanced', label: 'Balanced', desc: 'City roads & parks (≤22m gate + Kalman)' },
-  { id: 'strict', label: 'Strict Lock', desc: 'Drops noisy fixes aggressively (≤12m)' },
-  { id: 'trail', label: 'Trail / Forest', desc: 'Tolerates tree canopy & smooths jitter' },
-  { id: 'raw', label: 'Raw Sensor', desc: 'Direct hardware GPS with zero smoothing' },
+  { id: 'balanced', label: 'Balanced', desc: 'Smooth tracking for everyday runs and rides' },
+  { id: 'strict', label: 'Strict', desc: 'Highest precision, drops weak signals' },
+  { id: 'trail', label: 'Trail', desc: 'Handles tree cover and mountain terrain' },
+  { id: 'raw', label: 'Unfiltered', desc: 'Direct sensor coordinates without smoothing' },
 ];
 
 export function SettingsView({
@@ -75,19 +71,10 @@ export function SettingsView({
     onUpdateSettings({ ...settings, ...partial });
   };
 
-  const applyPreset = (preset: GpsPreset) => {
-    patch({
-      gps: {
-        ...settings.gps,
-        ...GPS_PRESETS[preset],
-      },
-    });
-  };
-
   const handleExportBackup = async () => {
     const json = await exportFullBackup();
-    downloadTextFile(`stridesolo-backup-${new Date().toISOString().slice(0, 10)}.json`, json, 'application/json');
-    setBackupStatus('Backup exported successfully.');
+    downloadTextFile(`stride-backup-${new Date().toISOString().slice(0, 10)}.json`, json, 'application/json');
+    setBackupStatus('Backup exported.');
   };
 
   const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -96,10 +83,10 @@ export function SettingsView({
     try {
       const text = await file.text();
       const { runsImported } = await importFullBackup(text);
-      setBackupStatus(`Imported ${runsImported} runs.`);
+      setBackupStatus(`Imported ${runsImported} activities.`);
       onReloadRuns();
     } catch {
-      setBackupStatus('Invalid backup JSON file.');
+      setBackupStatus('Could not read backup file.');
     } finally {
       e.target.value = '';
     }
@@ -117,278 +104,217 @@ export function SettingsView({
   };
 
   return (
-    <div className="h-full w-full scroll-area topo-bg px-4 pt-[max(24px,var(--safe-top))] pb-[calc(100px+var(--safe-bottom))] md:pb-10">
-      <div className="max-w-3xl mx-auto flex flex-col gap-4">
-        <header className="flex items-end justify-between gap-3">
+    <div className="h-full w-full scroll-area bg-[var(--background)] px-4 sm:px-6 pt-[max(22px,var(--safe-top))] pb-[calc(104px+var(--safe-bottom))] md:pb-12">
+      <div className="max-w-2xl mx-auto flex flex-col gap-5">
+        <header className="flex items-center justify-between gap-3">
           <div>
-            <div className="text-[10px] font-mono-num uppercase tracking-[0.24em] text-[var(--primary)] font-semibold">
-              SYSTEM // CONFIG
-            </div>
-            <h1 className="font-display text-5xl font-black italic uppercase tracking-tight leading-[0.88] mt-0.5">
-              Instrument
+            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight leading-none">
+              Settings
             </h1>
-            <p className="text-[11px] font-mono-num text-[var(--muted-foreground)] mt-1.5">
-              STRIDESOLO V{APP_VERSION} · ZERO LOGIN · LOCAL-FIRST
+            <p className="text-xs text-[var(--muted-foreground)] mt-1.5">
+              Stride v{APP_VERSION} · Private, stored on your device
             </p>
           </div>
           <button
             onClick={() => void handleRefreshApp()}
-            className="h-9 px-3 rounded-xl instrument-card text-[11px] font-mono-num font-bold flex items-center gap-1.5 hover:border-[var(--emerald)]/50 shrink-0"
-            title="Check for latest web release"
+            className="h-9 px-3.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-medium flex items-center gap-1.5 hover:bg-[var(--card-elevated)]"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-[var(--emerald)]" />
+            <RefreshCw className="w-3.5 h-3.5 text-[var(--muted-foreground)]" />
             Refresh
           </button>
         </header>
 
-        {/* Web Auto-Update status badge */}
-        <div className="rounded-2xl instrument-card border-[var(--emerald)]/25 px-4 py-3 flex items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[var(--emerald)] shrink-0" />
-            <span>
-              <strong className="text-[var(--foreground)]">Always up to date</strong>
-              <span className="text-[var(--muted-foreground)]"> — updates automatically via stride.shri.org.in</span>
-            </span>
-          </div>
-          <span className="text-[10px] font-mono-num text-[var(--muted-foreground)] shrink-0 hidden sm:inline">
-            {new Date(BUILD_TIME).toLocaleDateString()}
-          </span>
-        </div>
-
-        {/* Offline Open-Source Maps Manager */}
-        <section className="rounded-3xl instrument-card p-5">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <div className="flex items-center gap-2">
-              <WifiOff className="w-4 h-4 text-[var(--emerald)]" />
-              <h2 className="font-display text-xl font-extrabold uppercase tracking-wide">
-                Offline Open-Source Maps
-              </h2>
+        {/* General */}
+        <section className="rounded-3xl bg-[var(--card)] border border-[var(--border)] divide-y divide-[var(--border)]">
+          <div className="px-5 py-4 flex items-center justify-between">
+            <div>
+              <div className="text-sm font-medium">Units</div>
+              <div className="text-xs text-[var(--muted-foreground)]">Distance, pace, speed, and elevation</div>
             </div>
-            <span className="text-[10px] font-mono-num px-2.5 py-0.5 rounded-full bg-[var(--emerald)]/15 text-[var(--emerald)] font-bold">
-              {formatBytes(tileStats.totalBytes) || '0 KB'}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 mb-3 font-mono-num">
-            <div className="rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] p-2.5">
-              <div className="text-[9px] uppercase text-[var(--muted-foreground)]">Cached Tiles</div>
-              <div className="font-display text-2xl font-black leading-none mt-1">{tileStats.tileCount}</div>
-            </div>
-            <div className="rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] p-2.5">
-              <div className="text-[9px] uppercase text-[var(--muted-foreground)]">Pinned Areas</div>
-              <div className="font-display text-2xl font-black leading-none mt-1">{tileStats.regionCount}</div>
-            </div>
-            <div className="rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] p-2.5">
-              <div className="text-[9px] uppercase text-[var(--muted-foreground)]">Vector Maps</div>
-              <div className="font-display text-2xl font-black leading-none mt-1 text-sky-400">3 FREE</div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="flex items-center gap-2 text-xs cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.offlineAutoCache}
-                onChange={(e) => {
-                  const enabled = e.target.checked;
-                  setAutoTileCaching(enabled);
-                  patch({ offlineAutoCache: enabled });
-                }}
-                className="accent-[#00e58f]"
-              />
-              Auto-cache viewed map tiles for offline runs
-            </label>
-
             <button
-              onClick={async () => {
-                if (!window.confirm('Purge all cached offline map tiles?')) return;
-                await clearOfflineTileCache();
-                await refreshTileStats();
-              }}
-              className="h-8 px-3 rounded-xl border border-rose-500/30 text-rose-400 text-[11px] font-mono-num font-bold flex items-center gap-1.5 hover:bg-rose-500/10"
+              onClick={() => patch({ units: settings.units === 'metric' ? 'imperial' : 'metric' })}
+              className="h-8 px-3 rounded-full bg-[var(--card-elevated)] border border-[var(--border)] text-xs font-medium"
             >
-              <HardDrive className="w-3 h-3" />
-              Purge Tiles
+              {settings.units === 'metric' ? 'Metric (km)' : 'Imperial (mi)'}
             </button>
+          </div>
+
+          <div className="px-5 py-4 flex items-center justify-between">
+            <div>
+              <div className="text-sm font-medium">Appearance</div>
+              <div className="text-xs text-[var(--muted-foreground)]">Choose dark or light interface</div>
+            </div>
+            <button
+              onClick={() => patch({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
+              className="h-8 px-3 rounded-full bg-[var(--card-elevated)] border border-[var(--border)] text-xs font-medium flex items-center gap-1.5"
+            >
+              {settings.theme === 'dark' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+              {settings.theme === 'dark' ? 'Dark' : 'Light'}
+            </button>
+          </div>
+
+          <div className="px-5 py-4 flex items-center justify-between">
+            <div>
+              <div className="text-sm font-medium">Auto-pause</div>
+              <div className="text-xs text-[var(--muted-foreground)]">Pause timer automatically when stopped</div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.gps.autoPause}
+              onChange={(e) => patch({ gps: { ...settings.gps, autoPause: e.target.checked } })}
+              className="w-4 h-4 accent-[#f24b1d]"
+            />
+          </div>
+
+          <div className="px-5 py-4 flex items-center justify-between">
+            <div>
+              <div className="text-sm font-medium">Offline map auto-cache</div>
+              <div className="text-xs text-[var(--muted-foreground)]">Save viewed open-source map tiles for later</div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.offlineAutoCache}
+              onChange={(e) => {
+                const enabled = e.target.checked;
+                setAutoTileCaching(enabled);
+                patch({ offlineAutoCache: enabled });
+              }}
+              className="w-4 h-4 accent-[#f24b1d]"
+            />
           </div>
         </section>
 
-        {/* GPS Kalman Engine */}
-        <section className="rounded-3xl instrument-card p-5">
-          <div className="flex items-center gap-2 mb-3">
-            <Satellite className="w-4 h-4 text-[var(--emerald)]" />
-            <h2 className="font-display text-xl font-extrabold uppercase tracking-wide">
-              Kalman GPS Tuning
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 mb-3">
+        {/* Location smoothing */}
+        <section className="rounded-3xl bg-[var(--card)] border border-[var(--border)] p-5">
+          <h2 className="text-sm font-semibold mb-3">GPS smoothing</h2>
+          <div className="grid grid-cols-2 gap-2">
             {PRESET_INFO.map((p) => {
               const active = settings.gps.preset === p.id;
               return (
                 <button
                   key={p.id}
-                  onClick={() => applyPreset(p.id)}
+                  onClick={() => patch({ gps: { ...settings.gps, ...GPS_PRESETS[p.id] } })}
                   className={`rounded-2xl p-3 text-left border transition-all ${
                     active
-                      ? 'border-[var(--emerald)]/60 bg-[var(--emerald)]/12'
-                      : 'border-[var(--border)] bg-[var(--card-elevated)] hover:border-white/20'
+                      ? 'border-[var(--foreground)]/60 bg-[var(--card-elevated)]'
+                      : 'border-[var(--border)] hover:bg-[var(--card-elevated)]/50'
                   }`}
                 >
-                  <div className="font-display text-base font-extrabold uppercase tracking-wide">{p.label}</div>
-                  <div className="text-[10px] text-[var(--muted-foreground)] mt-0.5">{p.desc}</div>
+                  <div className="text-xs font-semibold">{p.label}</div>
+                  <div className="text-[11px] text-[var(--muted-foreground)] mt-0.5 leading-snug">{p.desc}</div>
                 </button>
               );
             })}
           </div>
+        </section>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] font-mono-num text-[var(--muted-foreground)] mb-3">
-            <div className="p-2 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)]">
-              ACC ≤ <span className="text-[var(--foreground)] font-bold">{settings.gps.maxAccuracyM}m</span>
+        {/* Offline storage */}
+        <section className="rounded-3xl bg-[var(--card)] border border-[var(--border)] p-5">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <WifiOff className="w-4 h-4 text-[var(--muted-foreground)]" />
+              <h2 className="text-sm font-semibold">Offline maps</h2>
             </div>
-            <div className="p-2 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)]">
-              MIN ≥ <span className="text-[var(--foreground)] font-bold">{settings.gps.minMoveM}m</span>
-            </div>
-            <div className="p-2 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)]">
-              Q = <span className="text-[var(--foreground)] font-bold">{settings.gps.kalmanProcessNoise}</span>
-            </div>
-            <div className="p-2 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)]">
-              ELE ≥ <span className="text-[var(--foreground)] font-bold">{settings.gps.eleHysteresisM}m</span>
-            </div>
+            <span className="text-xs text-[var(--muted-foreground)] tabular-nums">
+              {tileStats.tileCount} tiles · {formatBytes(tileStats.totalBytes) || '0 KB'}
+            </span>
           </div>
-
-          <div className="flex flex-wrap gap-4 text-xs">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.gps.autoPause}
-                onChange={(e) => patch({ gps: { ...settings.gps, autoPause: e.target.checked } })}
-                className="accent-[#ff4500]"
-              />
-              Auto-pause when stopped
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.showRawOverlay}
-                onChange={(e) => patch({ showRawOverlay: e.target.checked })}
-                className="accent-[#ff4500]"
-              />
-              Raw vs Kalman overlay
-            </label>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs text-[var(--muted-foreground)]">
+              {tileStats.regionCount} saved {tileStats.regionCount === 1 ? 'area' : 'areas'} ready without signal.
+            </p>
+            <button
+              onClick={async () => {
+                if (!window.confirm('Clear all cached offline map tiles?')) return;
+                await clearOfflineTileCache();
+                await refreshTileStats();
+              }}
+              className="h-8 px-3 rounded-full border border-[var(--border-strong)] text-xs font-medium text-rose-400 hover:bg-rose-500/10 flex items-center gap-1.5 shrink-0"
+            >
+              <HardDrive className="w-3.5 h-3.5" />
+              Clear cache
+            </button>
           </div>
         </section>
 
-        {/* Custom / Self-Hosted Map Source */}
+        {/* Custom map source */}
         <section
-          className={`rounded-3xl instrument-card p-5 ${
-            focusSection === 'custom-map' ? 'border-[var(--primary)]' : ''
+          className={`rounded-3xl bg-[var(--card)] border p-5 ${
+            focusSection === 'custom-map' ? 'border-[var(--primary)]' : 'border-[var(--border)]'
           }`}
         >
-          <div className="flex items-center gap-2 mb-2">
-            <Layers className="w-4 h-4 text-sky-400" />
-            <h2 className="font-display text-xl font-extrabold uppercase tracking-wide">
-              Self-Hosted / Custom Layer
-            </h2>
+          <div className="flex items-center gap-2 mb-1.5">
+            <Layers className="w-4 h-4 text-[var(--muted-foreground)]" />
+            <h2 className="text-sm font-semibold">Custom map provider</h2>
           </div>
           <p className="text-xs text-[var(--muted-foreground)] mb-3">
-            Connect a local TileServer GL, Martin PMTiles server, Mapbox, or Thunderforest tile template.
+            Optional XYZ tile URL or MapLibre style JSON (supports Mapbox, Thunderforest, or self-hosted servers).
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-2.5">
-            <div className="sm:col-span-2">
-              <input
-                type="text"
-                value={settings.customMap.url}
-                onChange={(e) => patch({ customMap: { ...settings.customMap, url: e.target.value } })}
-                placeholder="https://tile.server/{z}/{x}/{y}.png?key={key}"
-                className="w-full h-9 px-3 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] text-xs font-mono-num"
-              />
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-2">
+            <input
+              type="text"
+              value={settings.customMap.url}
+              onChange={(e) => patch({ customMap: { ...settings.customMap, url: e.target.value } })}
+              placeholder="https://tile.server/{z}/{x}/{y}.png?key={key}"
+              className="sm:col-span-2 h-10 px-3 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] text-xs focus:outline-none"
+            />
             <select
               value={settings.customMap.mode}
               onChange={(e) =>
                 patch({ customMap: { ...settings.customMap, mode: e.target.value as 'xyz' | 'style' } })
               }
-              className="w-full h-9 px-2.5 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] text-xs"
+              className="h-10 px-2.5 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] text-xs"
             >
-              <option value="xyz">Raster XYZ Tiles</option>
-              <option value="style">MapLibre Style JSON</option>
+              <option value="xyz">XYZ tiles</option>
+              <option value="style">Style JSON</option>
             </select>
           </div>
-
           <input
             type="password"
             value={settings.customMap.apiKey}
             onChange={(e) => patch({ customMap: { ...settings.customMap, apiKey: e.target.value } })}
-            placeholder="Optional API key (stored locally)"
-            className="w-full h-9 px-3 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] text-xs font-mono-num"
+            placeholder="Optional API key"
+            className="w-full h-10 px-3 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] text-xs focus:outline-none"
           />
         </section>
 
-        {/* Preferences & Local Backup */}
-        <section className="rounded-3xl instrument-card p-5 flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <Database className="w-4 h-4 text-[var(--primary)]" />
-            <h2 className="font-display text-xl font-extrabold uppercase tracking-wide">
-              Preferences &amp; Backup
-            </h2>
+        {/* Data & Backup */}
+        <section className="rounded-3xl bg-[var(--card)] border border-[var(--border)] p-5">
+          <div className="flex items-center gap-2 mb-3">
+            <Database className="w-4 h-4 text-[var(--muted-foreground)]" />
+            <h2 className="text-sm font-semibold">Data &amp; backup</h2>
           </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              onClick={() => patch({ units: settings.units === 'metric' ? 'imperial' : 'metric' })}
-              className="h-10 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] text-xs font-bold flex items-center justify-between px-3"
-            >
-              <span>Units</span>
-              <span className="text-[var(--primary)] font-mono-num">
-                {settings.units === 'metric' ? 'KM / M' : 'MI / FT'}
-              </span>
-            </button>
-
-            <button
-              onClick={() => patch({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
-              className="h-10 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] text-xs font-bold flex items-center justify-between px-3"
-            >
-              <span>Theme</span>
-              <span className="flex items-center gap-1 text-[var(--primary)]">
-                {settings.theme === 'dark' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
-                {settings.theme === 'dark' ? 'Carbon' : 'Paper'}
-              </span>
-            </button>
-          </div>
-
           <div className="flex flex-wrap gap-2">
             <button
               onClick={handleExportBackup}
-              className="h-9 px-3.5 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] text-xs font-bold flex items-center gap-1.5 hover:bg-white/10"
+              className="h-9 px-3.5 rounded-full bg-[var(--card-elevated)] border border-[var(--border)] text-xs font-medium flex items-center gap-1.5 hover:border-[var(--border-strong)]"
             >
-              <DownloadCloud className="w-3.5 h-3.5 text-sky-400" />
-              Export Backup
+              <Download className="w-3.5 h-3.5" />
+              Export JSON
             </button>
             <button
               onClick={() => backupRef.current?.click()}
-              className="h-9 px-3.5 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] text-xs font-bold flex items-center gap-1.5 hover:bg-white/10"
+              className="h-9 px-3.5 rounded-full bg-[var(--card-elevated)] border border-[var(--border)] text-xs font-medium flex items-center gap-1.5 hover:border-[var(--border-strong)]"
             >
-              <Upload className="w-3.5 h-3.5 text-[var(--emerald)]" />
-              Import Backup
+              <Upload className="w-3.5 h-3.5" />
+              Import JSON
             </button>
             <input ref={backupRef} type="file" accept=".json,application/json" onChange={handleImportBackup} className="hidden" />
             <button
               onClick={() => {
-                if (window.confirm('Delete all locally stored runs?')) {
+                if (window.confirm('Delete all saved activities on this device?')) {
                   onClearRuns();
-                  setBackupStatus('All local runs cleared.');
+                  setBackupStatus('All activities cleared.');
                 }
               }}
-              className="h-9 px-3.5 rounded-xl border border-rose-500/30 text-rose-400 text-xs font-bold flex items-center gap-1.5 hover:bg-rose-500/10"
+              className="h-9 px-3.5 rounded-full border border-rose-500/25 text-rose-400 text-xs font-medium flex items-center gap-1.5 hover:bg-rose-500/10"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              Clear Data
+              Clear all
             </button>
           </div>
-
-          {backupStatus && <p className="text-[11px] font-mono-num text-[var(--emerald)]">{backupStatus}</p>}
+          {backupStatus && <p className="text-xs text-[var(--muted-foreground)] mt-2.5">{backupStatus}</p>}
         </section>
       </div>
     </div>

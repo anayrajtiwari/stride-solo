@@ -225,101 +225,86 @@ export function RecordView({
       {/* Top Instrument Bar */}
       <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 p-3.5 pt-[max(14px,var(--safe-top))] flex items-start justify-between gap-2">
         <div className="pointer-events-auto flex flex-col gap-1.5">
-          {/* Tappable GPS lock + accuracy diagnostics badge */}
+          {/* Minimal location status pill — tap for coordinates & recalibrate */}
           <button
             onClick={() => setGpsPanelOpen((o) => !o)}
-            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full hud-glass text-[11px] font-mono-num active:scale-95 transition-all ${gpsSignalStyle}`}
-            title="Inspect live GPS accuracy & recalibrate"
+            className="inline-flex items-center gap-2 h-9 px-3.5 rounded-full hud-glass text-xs font-medium active:scale-95 transition-all"
+            title="Location accuracy & recalibrate"
           >
-            <span className="relative flex h-2 w-2">
-              {(tracker.gpsStatus === 'excellent' || tracker.gpsStatus === 'good' || tracker.gpsStatus === 'searching') && (
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-current opacity-65" />
-              )}
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-current" />
-            </span>
-            <Satellite className="w-3.5 h-3.5 shrink-0" />
-            <span className="font-bold tracking-tight">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                tracker.gpsStatus === 'excellent' || tracker.gpsStatus === 'good'
+                  ? 'bg-emerald-400'
+                  : tracker.gpsStatus === 'weak'
+                  ? 'bg-amber-400'
+                  : tracker.gpsStatus === 'error'
+                  ? 'bg-rose-400'
+                  : 'bg-zinc-400 animate-pulse'
+              }`}
+            />
+            <span className="tabular-nums text-[var(--foreground)]">
               {tracker.isSimulating
-                ? `SIM ±${tracker.currentPosition?.accuracy.toFixed(0) ?? 5}M`
+                ? 'Demo'
                 : tracker.currentPosition
-                ? `±${Math.round(tracker.currentPosition.accuracy)}M`
+                ? `±${Math.round(tracker.currentPosition.accuracy)} m`
                 : tracker.gpsStatus === 'error'
-                ? 'NO LOCK'
-                : 'ACQUIRING'}
+                ? 'No signal'
+                : 'Locating…'}
             </span>
-            {fixInfo && !tracker.isSimulating && (
-              <>
-                <span className="h-3 w-px bg-current/25 hidden sm:inline-block" />
-                <span className="text-[9px] uppercase tracking-widest opacity-85 hidden sm:inline">
-                  {fixInfo.label}
-                </span>
-              </>
-            )}
           </button>
 
-          {/* Honest warning whenever accuracy is coarse Wi-Fi / IP */}
-          {!tracker.isSimulating && tracker.hasLiveFix && tracker.currentPosition && tracker.currentPosition.accuracy > 45 && !gpsPanelOpen && (
+          {/* Subtle notice only when browser/device gives coarse Wi-Fi or IP position */}
+          {!tracker.isSimulating && tracker.hasLiveFix && tracker.currentPosition && tracker.currentPosition.accuracy > 50 && !gpsPanelOpen && (
             <button
               onClick={() => setGpsPanelOpen(true)}
-              className="px-3 py-1 rounded-xl hud-glass border-amber-400/40 text-[10px] font-mono-num text-amber-300 text-left max-w-[270px]"
+              className="px-3 py-1 rounded-full hud-glass text-[11px] text-amber-300 text-left"
             >
-              {fixInfo?.label}: ±{Math.round(tracker.currentPosition.accuracy)}m · Tap for details
+              Approximate location · ±{Math.round(tracker.currentPosition.accuracy)} m
             </button>
           )}
 
-          {/* Expandable GPS Diagnostics Panel */}
+          {/* Minimal Location Details Popover */}
           <AnimatePresence>
             {gpsPanelOpen && (
               <motion.div
-                initial={{ opacity: 0, y: -8, scale: 0.97 }}
+                initial={{ opacity: 0, y: -6, scale: 0.97 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                exit={{ opacity: 0, y: -6, scale: 0.97 }}
                 transition={{ duration: 0.16 }}
-                className="w-[270px] rounded-2xl hud-glass p-3.5 text-[11px] font-mono-num"
+                className="w-[256px] rounded-2xl hud-glass p-4 text-xs"
               >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-display text-sm font-extrabold uppercase tracking-wider text-[var(--foreground)]">
-                    GPS Diagnostics
-                  </span>
+                <div className="flex items-center justify-between mb-3">
+                  <span className="font-semibold text-[var(--foreground)]">Location</span>
                   <button
                     onClick={() => setGpsPanelOpen(false)}
-                    className="p-1 rounded-lg hover:bg-white/10"
-                    aria-label="Close diagnostics"
+                    className="p-1 rounded-full hover:bg-white/10"
+                    aria-label="Close"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
                 {tracker.currentPosition ? (
-                  <div className="flex flex-col gap-1.5 text-[var(--muted-foreground)]">
+                  <div className="flex flex-col gap-2 text-[var(--muted-foreground)] tabular-nums">
                     <div className="flex justify-between">
                       <span>Source</span>
-                      <span className="text-[var(--foreground)] font-bold">{fixInfo?.label}</span>
+                      <span className="text-[var(--foreground)] font-medium">{fixInfo?.label}</span>
                     </div>
                     <div className="flex justify-between">
                       <span>Accuracy</span>
-                      <span className="text-[var(--foreground)] font-bold">
-                        ±{tracker.currentPosition.accuracy.toFixed(1)}m
-                        {tracker.rawAccuracyM !== null && tracker.rawAccuracyM !== tracker.currentPosition.accuracy
-                          ? ` (raw ±${tracker.rawAccuracyM.toFixed(0)}m)`
-                          : ''}
-                      </span>
+                      <span className="text-[var(--foreground)] font-medium">±{tracker.currentPosition.accuracy.toFixed(1)} m</span>
                     </div>
                     <div className="flex justify-between">
                       <span>Coords</span>
                       <span className="text-[var(--foreground)]">
-                        {tracker.currentPosition.lat.toFixed(5)}, {tracker.currentPosition.lon.toFixed(5)}
+                        {tracker.currentPosition.lat.toFixed(4)}, {tracker.currentPosition.lon.toFixed(4)}
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span>Samples Fused</span>
-                      <span className="text-[var(--emerald)] font-bold">{tracker.fixSamples}</span>
-                    </div>
-                    <p className="text-[10px] leading-snug text-amber-200/90 mt-1 pt-1.5 border-t border-[var(--border)]">
+                    <p className="text-[11px] leading-snug text-[var(--muted-foreground)] pt-2 border-t border-[var(--border)]">
                       {fixInfo?.hint}
                     </p>
                   </div>
                 ) : (
-                  <p className="text-[10px] text-[var(--muted-foreground)]">No GPS fix yet. Tap recalibrate or move outdoors.</p>
+                  <p className="text-[11px] text-[var(--muted-foreground)]">Waiting for location signal.</p>
                 )}
 
                 <button
@@ -328,32 +313,19 @@ export function RecordView({
                     setRecenterTrigger((n) => n + 1);
                     onRequestLocation(true);
                   }}
-                  className="mt-2.5 w-full h-8 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5"
+                  className="mt-3 w-full h-9 rounded-xl bg-[var(--foreground)] text-[var(--background)] text-xs font-medium flex items-center justify-center gap-1.5"
                 >
-                  <RefreshCw className="w-3 h-3" />
-                  Recalibrate Fresh Fix
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Refresh location
                 </button>
               </motion.div>
             )}
           </AnimatePresence>
 
           {tracker.gpsError && !tracker.isSimulating && (
-            <div className="px-3 py-1 rounded-xl hud-glass text-[10px] font-mono-num text-amber-300 border-amber-400/30 max-w-[260px]">
+            <div className="px-3 py-1.5 rounded-xl hud-glass text-[11px] text-amber-300 max-w-[260px]">
               {tracker.gpsError}
             </div>
-          )}
-
-          {isActive && (tracker.rejectedOutliers > 0 || driftRemovedM > 1) && (
-            <motion.div
-              initial={{ opacity: 0, x: -8 }}
-              animate={{ opacity: 1, x: 0 }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full hud-glass text-[10px] font-mono-num text-[var(--emerald)]"
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>
-                -{tracker.rejectedOutliers} SPIKES · -{Math.round(driftRemovedM)}M DRIFT
-              </span>
-            </motion.div>
           )}
         </div>
 
@@ -740,16 +712,16 @@ export function RecordView({
                 </div>
               )}
 
-              <div className="flex items-end justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-[10px] font-mono-num uppercase tracking-[0.22em] text-[var(--primary)] font-semibold">
-                    SOLO // INSTRUMENT
-                  </div>
-                  <h2 className="font-display text-3xl sm:text-4xl font-black italic uppercase leading-[0.92] tracking-tight mt-0.5">
-                    {tracker.hasLiveFix ? 'Locked on You' : 'Ready to Lock & Run'}
+                  <h2 className="font-display text-xl font-semibold tracking-tight">
+                    {tracker.hasLiveFix ? 'Ready when you are' : 'Ready to track'}
                   </h2>
+                  <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+                    {isRide ? 'Cycling · Auto-pause below 5 km/h' : 'Running · Auto-pause when stopped'}
+                  </p>
                 </div>
-                <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-[var(--border-strong)] text-[10px] font-mono-num uppercase tracking-widest text-[var(--emerald)]">
+                <span className="px-2.5 py-1 rounded-full bg-white/[0.06] text-[11px] font-medium text-[var(--muted-foreground)]">
                   {currentLayerMeta.shortName}
                 </span>
               </div>
@@ -757,17 +729,17 @@ export function RecordView({
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => onStart(false)}
-                  className="flex-1 h-13 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white font-display text-xl font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-[0_10px_30px_rgba(255,69,0,0.4)] active:scale-[0.98] transition-all"
+                  className="flex-1 h-12 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(242,75,29,0.28)] active:scale-[0.98] transition-all"
                 >
-                  <Play className="w-5 h-5 fill-current" />
-                  Start {isRide ? 'Ride' : 'Run'}
+                  <Play className="w-4 h-4 fill-current" />
+                  Start {isRide ? 'ride' : 'run'}
                 </button>
                 <button
                   onClick={() => onStart(true)}
-                  className="h-13 px-4 rounded-2xl bg-[var(--card-elevated)] hover:bg-white/10 border border-[var(--border-strong)] font-display text-base font-extrabold uppercase tracking-wider flex items-center gap-1.5 active:scale-[0.98] transition-all"
-                  title="Simulate noisy GPS run to verify Kalman filtering"
+                  className="h-12 px-4 rounded-2xl bg-[var(--card-elevated)] hover:bg-white/10 border border-[var(--border)] text-xs font-medium flex items-center gap-1.5 active:scale-[0.98] transition-all"
+                  title="Preview with simulated route"
                 >
-                  <Radio className="w-4 h-4 text-[var(--volt)]" />
+                  <Radio className="w-3.5 h-3.5 text-[var(--muted-foreground)]" />
                   Demo
                 </button>
               </div>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Award, Download, Film, Play, Share2, X } from 'lucide-react';
+import { Download, Film, Play, Share2, X } from 'lucide-react';
 import type { AppSettings, RunRecord } from '../types';
 import {
   computeRunInsights,
@@ -36,7 +36,7 @@ export function PostRunStoryModal({
   onClose,
   onOpenReplay,
 }: PostRunStoryModalProps) {
-  const [template, setTemplate] = useState<StoryTemplateId>('carbon');
+  const [template, setTemplate] = useState<StoryTemplateId>('obsidian');
   const [exportingPng, setExportingPng] = useState(false);
   const [renderingVideo, setRenderingVideo] = useState(false);
   const [videoPct, setVideoPct] = useState(0);
@@ -46,7 +46,6 @@ export function PostRunStoryModal({
   const insights = useMemo(() => computeRunInsights(run, allRuns), [run, allRuns]);
   const activeMeta = STORY_TEMPLATES.find((t) => t.id === template) ?? STORY_TEMPLATES[0];
 
-  // Redraw crisp 9:16 live preview whenever template or run changes
   useEffect(() => {
     if (!open || !previewCanvasRef.current) return;
     drawStoryTemplate(previewCanvasRef.current, run, settings.units, insights, template);
@@ -60,13 +59,13 @@ export function PostRunStoryModal({
     try {
       const blob = await renderShareStoryPng(run, settings.units, insights, template);
       if (!blob) return;
-      const filename = `stridesolo-${slug}-${template}.png`;
+      const filename = `stride-${slug}-${template}.png`;
       const file = new File([blob], filename, { type: 'image/png' });
       if (tryShare && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           files: [file],
           title: run.name,
-          text: `${formatDistance(run.distanceM, settings.units)} ${distanceUnitLabel(settings.units)} · ${formatPace(run.avgPaceSecPerKm, settings.units)}${paceUnitLabel(settings.units)} on StrideSolo`,
+          text: `${formatDistance(run.distanceM, settings.units)} ${distanceUnitLabel(settings.units)} · ${formatPace(run.avgPaceSecPerKm, settings.units)}${paceUnitLabel(settings.units)}`,
         });
       } else {
         const url = URL.createObjectURL(blob);
@@ -92,7 +91,7 @@ export function PostRunStoryModal({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `stridesolo-replay-${slug}.${ext}`;
+      a.download = `stride-replay-${slug}.${ext}`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
     } catch (err) {
@@ -109,65 +108,56 @@ export function PostRunStoryModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#040507]/90 backdrop-blur-xl p-3 sm:p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xl p-3 sm:p-4"
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 20 }}
+            initial={{ opacity: 0, scale: 0.96, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 16 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-            className="relative w-full max-w-md max-h-[94vh] rounded-[28px] hud-glass overflow-hidden flex flex-col"
+            exit={{ opacity: 0, scale: 0.97, y: 12 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+            className="relative w-full max-w-md max-h-[94vh] rounded-[28px] bg-[#0e1014] border border-white/10 shadow-2xl overflow-hidden flex flex-col"
           >
-            {/* Header */}
-            <div className="px-4 pt-4 pb-2.5 flex items-start justify-between border-b border-[var(--border)]">
+            <div className="px-5 pt-4 pb-3 flex items-center justify-between border-b border-white/[0.07]">
               <div className="min-w-0">
-                <div className="text-[10px] font-mono-num uppercase tracking-[0.22em] text-[var(--volt)] font-bold">
-                  {isJustFinished ? 'SESSION SAVED // STUDIO' : 'REELS & STORY STUDIO'}
+                <div className="text-[11px] font-medium text-[#8b919d]">
+                  {isJustFinished ? 'Session saved' : 'Share & export'}
                 </div>
-                <h2 className="font-display text-2xl font-black italic uppercase tracking-tight leading-none mt-0.5 truncate">
+                <h2 className="font-display text-lg font-semibold tracking-tight text-[#f4f4f2] truncate">
                   {run.name}
                 </h2>
               </div>
               <button
                 onClick={onClose}
                 disabled={renderingVideo}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 disabled:opacity-40"
-                aria-label="Close studio"
+                className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] flex items-center justify-center text-[#f4f4f2] disabled:opacity-40 transition-colors"
+                aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-4 scroll-area flex flex-col gap-3">
-              {/* Live 9:16 Preview (checkerboard behind transparent overlays!) */}
+            <div className="p-5 scroll-area flex flex-col gap-4">
+              {/* Live 9:16 Template Preview */}
               <div className="flex justify-center">
                 <div
-                  className="relative w-[228px] aspect-[9/16] rounded-2xl overflow-hidden border border-[var(--border-strong)] shadow-2xl"
+                  className="relative w-[224px] aspect-[9/16] rounded-2xl overflow-hidden border border-white/12 shadow-2xl"
                   style={
                     activeMeta.isTransparent
                       ? {
                           backgroundImage:
-                            'linear-gradient(45deg,#27272a 25%,transparent 25%),linear-gradient(-45deg,#27272a 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#27272a 75%),linear-gradient(-45deg,transparent 75%,#27272a 75%)',
-                          backgroundSize: '18px 18px',
-                          backgroundPosition: '0 0,0 9px,9px -9px,-9px 0',
-                          backgroundColor: '#18181b',
+                            'linear-gradient(45deg,#252830 25%,transparent 25%),linear-gradient(-45deg,#252830 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#252830 75%),linear-gradient(-45deg,transparent 75%,#252830 75%)',
+                          backgroundSize: '16px 16px',
+                          backgroundPosition: '0 0,0 8px,8px -8px,-8px 0',
+                          backgroundColor: '#16181d',
                         }
-                      : { backgroundColor: '#07080b' }
+                      : { backgroundColor: '#08090b' }
                   }
                 >
-                  <canvas
-                    ref={previewCanvasRef}
-                    className="w-full h-full object-contain"
-                  />
-                  {activeMeta.isTransparent && (
-                    <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/75 text-[8px] font-mono-num text-[var(--volt)] font-bold">
-                      ALPHA PNG
-                    </span>
-                  )}
+                  <canvas ref={previewCanvasRef} className="w-full h-full object-contain" />
                 </div>
               </div>
 
-              {/* 5 Template Switcher Pills */}
+              {/* Template Selector */}
               <div className="grid grid-cols-5 gap-1.5">
                 {STORY_TEMPLATES.map((t) => {
                   const active = template === t.id;
@@ -177,86 +167,65 @@ export function PostRunStoryModal({
                       onClick={() => setTemplate(t.id)}
                       className={`rounded-xl p-1.5 border text-center transition-all active:scale-95 ${
                         active
-                          ? 'border-[var(--primary)] bg-[var(--primary)]/14'
-                          : 'border-[var(--border)] bg-[var(--card-elevated)]'
+                          ? 'border-[#f4f4f2]/70 bg-white/[0.08]'
+                          : 'border-white/[0.07] bg-white/[0.02] hover:bg-white/[0.05]'
                       }`}
                     >
                       <div
                         className="h-5 w-full rounded-md mb-1 border border-white/10"
                         style={{ background: t.swatch }}
                       />
-                      <div className="text-[9px] font-mono-num font-bold leading-none truncate">
-                        {t.name.split(' ')[0]}
+                      <div className={`text-[10px] font-medium leading-none truncate ${active ? 'text-[#f4f4f2]' : 'text-[#8b919d]'}`}>
+                        {t.name}
                       </div>
                     </button>
                   );
                 })}
               </div>
 
-              {/* Unlocked Achievements */}
-              {insights.badges.length > 0 && (
-                <div className="flex flex-wrap gap-1 justify-center">
-                  {insights.badges.slice(0, 4).map((b) => (
-                    <span
-                      key={b.id}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/5 border border-[var(--border)] text-[9px] font-mono-num font-bold text-[var(--emerald)]"
-                    >
-                      <Award className="w-2.5 h-2.5" />
-                      {b.title}
-                    </span>
-                  ))}
-                </div>
-              )}
-
               {errorMsg && (
-                <p className="text-[11px] font-mono-num text-rose-400 text-center">{errorMsg}</p>
+                <p className="text-xs text-rose-400 text-center">{errorMsg}</p>
               )}
 
-              {/* Encoding progress bar for Video Replay */}
               {renderingVideo && (
-                <div className="rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] p-2.5">
-                  <div className="flex justify-between text-[10px] font-mono-num mb-1.5">
-                    <span className="text-[var(--primary)] font-bold">Rendering 9:16 Replay Video…</span>
-                    <span>{videoPct}%</span>
+                <div className="rounded-xl bg-white/[0.04] border border-white/[0.08] p-3">
+                  <div className="flex justify-between text-xs mb-2">
+                    <span className="text-[#f4f4f2] font-medium">Rendering video…</span>
+                    <span className="text-[#8b919d] tabular-nums">{videoPct}%</span>
                   </div>
-                  <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                    <div
-                      className="h-full bg-[var(--primary)] transition-all duration-100"
-                      style={{ width: `${videoPct}%` }}
-                    />
+                  <div className="h-1 rounded-full bg-white/10 overflow-hidden">
+                    <div className="h-full bg-[#f24b1d] transition-all duration-100" style={{ width: `${videoPct}%` }} />
                   </div>
                 </div>
               )}
 
-              {/* PNG Template Export Actions */}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   onClick={() => handleExportPng(false)}
                   disabled={exportingPng || renderingVideo}
-                  className="h-11 rounded-2xl bg-[var(--card-elevated)] border border-[var(--border-strong)] font-display text-sm font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 hover:bg-white/10 disabled:opacity-50"
+                  className="h-11 rounded-2xl bg-white/[0.07] hover:bg-white/[0.11] text-[#f4f4f2] text-sm font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
                 >
-                  <Download className="w-4 h-4 text-[var(--emerald)]" />
+                  <Download className="w-4 h-4" />
                   Save PNG
                 </button>
                 <button
                   onClick={() => handleExportPng(true)}
                   disabled={exportingPng || renderingVideo}
-                  className="h-11 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white font-display text-sm font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow disabled:opacity-50"
+                  className="h-11 rounded-2xl bg-[#f4f4f2] hover:bg-white text-[#08090b] text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
                 >
                   <Share2 className="w-4 h-4" />
-                  {exportingPng ? 'Saving…' : 'Share PNG'}
+                  {exportingPng ? 'Preparing…' : 'Share'}
                 </button>
               </div>
 
-              {/* Download 9:16 Video & 3D Flyover Actions */}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   onClick={() => void handleDownloadVideo()}
                   disabled={renderingVideo}
-                  className="h-10 rounded-2xl bg-[var(--volt)]/15 border border-[var(--volt)]/45 text-[var(--volt)] font-display text-sm font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 hover:bg-[var(--volt)]/22 disabled:opacity-50"
+                  className="h-10 rounded-2xl border border-white/12 hover:bg-white/[0.06] text-[#f4f4f2] text-xs font-medium flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
                 >
-                  <Film className="w-4 h-4" />
-                  {renderingVideo ? `${videoPct}%` : 'Download Video'}
+                  <Film className="w-3.5 h-3.5 text-[#f24b1d]" />
+                  {renderingVideo ? `${videoPct}%` : 'Download video'}
                 </button>
                 {onOpenReplay ? (
                   <button
@@ -265,16 +234,16 @@ export function PostRunStoryModal({
                       onOpenReplay();
                     }}
                     disabled={renderingVideo}
-                    className="h-10 rounded-2xl bg-white/5 border border-[var(--border)] font-display text-sm font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 hover:bg-white/10"
+                    className="h-10 rounded-2xl border border-white/12 hover:bg-white/[0.06] text-[#f4f4f2] text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
                   >
-                    <Play className="w-3.5 h-3.5 fill-current text-[var(--primary)]" />
-                    3D Flyover
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    View replay
                   </button>
                 ) : (
                   <button
                     onClick={onClose}
                     disabled={renderingVideo}
-                    className="h-10 rounded-2xl bg-white/5 border border-[var(--border)] font-display text-sm font-extrabold uppercase tracking-wider"
+                    className="h-10 rounded-2xl border border-white/12 hover:bg-white/[0.06] text-[#8b919d] text-xs font-medium"
                   >
                     Done
                   </button>

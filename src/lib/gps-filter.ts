@@ -371,6 +371,58 @@ export function totalTrackDistanceM(points: GpsPoint[]): number {
 }
 
 /**
+ * Douglas-Peucker polyline simplification in local meters.
+ * Keeps long 50 km runs / 100 km rides sharp while dramatically cutting draw/export size.
+ */
+export function simplifyTrack(points: GpsPoint[], epsilonM = 3.0): GpsPoint[] {
+  if (points.length <= 3) return points;
+  const originLat = points[0].lat;
+  const originLon = points[0].lon;
+  const cosLat = Math.max(0.05, Math.cos(toRad(originLat)));
+
+  const toXY = (p: GpsPoint): [number, number] => [
+    (p.lon - originLon) * 111320 * cosLat,
+    (p.lat - originLat) * 111320,
+  ];
+
+  const perpDist = (p: GpsPoint, a: GpsPoint, b: GpsPoint): number => {
+    const [px, py] = toXY(p);
+    const [ax, ay] = toXY(a);
+    const [bx, by] = toXY(b);
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq === 0) return Math.hypot(px - ax, py - ay);
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  };
+
+  const keep = new Uint8Array(points.length);
+  keep[0] = 1;
+  keep[points.length - 1] = 1;
+
+  const stack: Array<[number, number]> = [[0, points.length - 1]];
+  while (stack.length > 0) {
+    const [start, end] = stack.pop()!;
+    let maxD = 0;
+    let maxIdx = -1;
+    for (let i = start + 1; i < end; i++) {
+      const d = perpDist(points[i], points[start], points[end]);
+      if (d > maxD) {
+        maxD = d;
+        maxIdx = i;
+      }
+    }
+    if (maxD > epsilonM && maxIdx !== -1) {
+      keep[maxIdx] = 1;
+      stack.push([start, maxIdx], [maxIdx, end]);
+    }
+  }
+
+  return points.filter((_, idx) => keep[idx] === 1);
+}
+
+/**
  * Robust rolling running speed estimator (m/s) using median segment rejection
  * fused with per-point Kalman/Doppler speeds. Returns 0 if stale (> maxAgeSec).
  */
