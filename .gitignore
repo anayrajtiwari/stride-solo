@@ -11,3 +11,4 @@ android/.gradle/
 android/capacitor-cordova-android-plugins/build/
 *.apk
 .vercel/
+.vercel

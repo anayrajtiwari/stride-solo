@@ -4,12 +4,15 @@ import {
   Compass,
   Flag,
   Layers,
+  MapPin,
   Mountain,
+  Navigation,
   Pause,
   Play,
   Radio,
   RefreshCw,
   Satellite,
+  Search,
   Sparkles,
   Square,
   Trash2,
@@ -17,6 +20,14 @@ import {
   X,
 } from 'lucide-react';
 import { classifyFixSource } from '../lib/gps-filter';
+import type { DestinationPin } from '../types';
+import {
+  destinationMetrics,
+  fetchFootRoute,
+  reversePlaceName,
+  searchPlaces,
+  type PlaceSearchResult,
+} from '../lib/routing';
 import type { AppSettings, MapLayerId, RunRecord } from '../types';
 import type { TrackerState } from '../hooks/useTracker';
 import { RouteMap } from '../components/RouteMap';
@@ -73,6 +84,12 @@ export function RecordView({
   const [layerOpen, setLayerOpen] = useState(false);
   const [offlineOpen, setOfflineOpen] = useState(false);
   const [gpsPanelOpen, setGpsPanelOpen] = useState(false);
+  const [destSearchOpen, setDestSearchOpen] = useState(false);
+  const [pinMode, setPinMode] = useState(false);
+  const [destination, setDestination] = useState<DestinationPin | null>(null);
+  const [destQuery, setDestQuery] = useState('');
+  const [destResults, setDestResults] = useState<PlaceSearchResult[]>([]);
+  const [searchingDest, setSearchingDest] = useState(false);
   const [followUser, setFollowUser] = useState(true);
   const [fitTrigger, setFitTrigger] = useState(0);
   const [recenterTrigger, setRecenterTrigger] = useState(0);
@@ -101,6 +118,66 @@ export function RecordView({
     ? classifyFixSource(tracker.currentPosition.accuracy)
     : null;
 
+  const destStats =
+    destination && tracker.currentPosition
+      ? destinationMetrics(
+          tracker.currentPosition,
+          destination,
+          destination.routeDistanceM,
+          tracker.currentSpeedMs
+        )
+      : null;
+
+  const applyDestination = async (lat: number, lon: number, name: string) => {
+    const base: DestinationPin = { lat, lon, name };
+    setDestination(base);
+    setPinMode(false);
+    setDestSearchOpen(false);
+    setFollowUser(false);
+    if (tracker.currentPosition) {
+      const swLat = Math.min(tracker.currentPosition.lat, lat);
+      const neLat = Math.max(tracker.currentPosition.lat, lat);
+      const swLon = Math.min(tracker.currentPosition.lon, lon);
+      const neLon = Math.max(tracker.currentPosition.lon, lon);
+      setJumpToBounds([swLon - 0.004, swLat - 0.004, neLon + 0.004, neLat + 0.004]);
+      const route = await fetchFootRoute(tracker.currentPosition, { lat, lon });
+      if (route) {
+        setDestination({
+          lat,
+          lon,
+          name,
+          routeCoords: route.coords,
+          routeDistanceM: route.distanceM,
+          routeDurationS: route.durationS,
+        });
+      }
+    } else {
+      setJumpToBounds([lon - 0.01, lat - 0.01, lon + 0.01, lat + 0.01]);
+    }
+  };
+
+  const handleSearchPlaces = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (destQuery.trim().length < 2) return;
+    setSearchingDest(true);
+    try {
+      const res = await searchPlaces(
+        destQuery,
+        tracker.currentPosition?.lat,
+        tracker.currentPosition?.lon
+      );
+      setDestResults(res);
+    } finally {
+      setSearchingDest(false);
+    }
+  };
+
+  const handleMapPickDestination = async (lat: number, lon: number) => {
+    setPinMode(false);
+    const label = await reversePlaceName(lat, lon);
+    await applyDestination(lat, lon, label);
+  };
+
   const handleOpenFinish = () => {
     const hour = new Date().getHours();
     const tod = hour < 11 ? 'Morning' : hour < 16 ? 'Midday' : hour < 20 ? 'Evening' : 'Night';
@@ -119,11 +196,14 @@ export function RecordView({
         filteredTrack={tracker.filteredTrack}
         rawTrack={tracker.rawTrack}
         currentPosition={tracker.currentPosition}
+        destination={destination}
+        pinMode={pinMode}
         followUser={followUser}
         fitTrigger={fitTrigger}
         recenterTrigger={recenterTrigger}
         jumpToBounds={jumpToBounds}
         onUserPan={() => setFollowUser(false)}
+        onMapPickDestination={handleMapPickDestination}
         onBoundsChange={(b, z) => {
           setMapBounds(b);
           setMapZoom(z);
@@ -283,6 +363,20 @@ export function RecordView({
           </button>
 
           <button
+            onClick={() => {
+              setDestSearchOpen((v) => !v);
+              setPinMode(false);
+            }}
+            className={`w-10 h-10 rounded-2xl hud-glass flex items-center justify-center transition-all active:scale-95 ${
+              destination || destSearchOpen ? 'border-[var(--volt)] text-[var(--volt)]' : 'text-[var(--foreground)]'
+            }`}
+            aria-label="Set destination pin"
+            title="Set travel destination marker"
+          >
+            <MapPin className="w-4 h-4" />
+          </button>
+
+          <button
             onClick={() => setOfflineOpen(true)}
             className="w-10 h-10 rounded-2xl hud-glass flex items-center justify-center text-[var(--emerald)] hover:border-[var(--emerald)]/50 transition-all active:scale-95"
             aria-label="Offline maps"
@@ -349,8 +443,151 @@ export function RecordView({
         )}
       </AnimatePresence>
 
+      {/* Tap-to-Pin Banner */}
+      <AnimatePresence>
+        {pinMode && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="fixed top-20 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-full hud-glass border-[var(--volt)]/60 flex items-center gap-2 text-xs font-mono-num text-[var(--volt)]"
+          >
+            <MapPin className="w-3.5 h-3.5" />
+            <span>Tap anywhere on map to drop pin</span>
+            <button onClick={() => setPinMode(false)} className="ml-1 text-[var(--foreground)] hover:opacity-75">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Destination Search Popover */}
+      <AnimatePresence>
+        {destSearchOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-30 bg-black/35"
+              onClick={() => setDestSearchOpen(false)}
+            />
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 10, scale: 0.96 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+              className="fixed right-3 top-16 z-40 w-[min(340px,calc(100vw-24px))] rounded-3xl hud-glass p-4"
+            >
+              <div className="flex items-center justify-between mb-2.5">
+                <div className="flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-[var(--volt)]" />
+                  <h3 className="font-display text-lg font-extrabold uppercase tracking-wider">Destination Marker</h3>
+                </div>
+                <button onClick={() => setDestSearchOpen(false)} className="p-1 rounded-lg hover:bg-white/10">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSearchPlaces} className="flex gap-2 mb-2.5">
+                <div className="relative flex-1">
+                  <Search className="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={destQuery}
+                    onChange={(e) => setDestQuery(e.target.value)}
+                    placeholder="Search park, cafe, landmark…"
+                    className="w-full h-9 pl-8 pr-3 rounded-xl bg-[var(--card-elevated)] border border-[var(--border-strong)] text-xs focus:outline-none focus:ring-1 focus:ring-[var(--volt)]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={searchingDest}
+                  className="h-9 px-3 rounded-xl bg-[var(--volt)] text-zinc-950 font-display text-xs font-black uppercase tracking-wider"
+                >
+                  {searchingDest ? '…' : 'Go'}
+                </button>
+              </form>
+
+              <button
+                onClick={() => {
+                  setDestSearchOpen(false);
+                  setPinMode(true);
+                }}
+                className="w-full h-9 rounded-xl border border-dashed border-[var(--volt)]/50 bg-[var(--volt)]/10 text-[var(--volt)] text-xs font-bold flex items-center justify-center gap-1.5 mb-2"
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                Or Tap Directly on Map
+              </button>
+
+              {destResults.length > 0 && (
+                <div className="flex flex-col gap-1 max-h-48 scroll-area">
+                  {destResults.map((r, i) => (
+                    <button
+                      key={`${r.lat}-${r.lon}-${i}`}
+                      onClick={() => void applyDestination(r.lat, r.lon, r.name)}
+                      className="text-left px-3 py-2 rounded-xl hover:bg-white/10 transition-colors"
+                    >
+                      <div className="text-xs font-bold truncate">{r.name}</div>
+                      <div className="text-[10px] text-[var(--muted-foreground)] truncate">{r.subtitle}</div>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {destination && (
+                <button
+                  onClick={() => {
+                    setDestination(null);
+                    setDestSearchOpen(false);
+                  }}
+                  className="mt-2 w-full h-8 rounded-xl border border-rose-500/35 text-rose-400 text-[11px] font-bold"
+                >
+                  Clear Current Destination
+                </button>
+              )}
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
       {/* Bottom Glass Cockpit */}
-      <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-20 px-3 pb-[calc(86px+var(--safe-bottom))] md:pb-6 flex justify-center">
+      <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-20 px-3 pb-[calc(86px+var(--safe-bottom))] md:pb-6 flex flex-col items-center gap-2">
+        {/* Live Destination Guidance Strip */}
+        <AnimatePresence>
+          {destination && (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 10 }}
+              className="pointer-events-auto w-full max-w-lg rounded-2xl hud-glass border-[var(--volt)]/45 px-3.5 py-2.5 flex items-center gap-3"
+            >
+              <div className="w-8 h-8 rounded-xl bg-[var(--volt)]/20 flex items-center justify-center shrink-0">
+                <Navigation
+                  className="w-4 h-4 text-[var(--volt)]"
+                  style={destStats ? { transform: `rotate(${destStats.bearing}deg)` } : undefined}
+                />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-xs font-bold truncate">{destination.name}</div>
+                <div className="text-[10px] font-mono-num text-[var(--muted-foreground)]">
+                  {destStats
+                    ? `${formatDistance(destStats.distanceM, settings.units)} ${distanceUnitLabel(settings.units)} · ${destStats.compass} ${destStats.bearing}° · ~${destStats.etaMinutes} min`
+                    : 'Destination pinned · awaiting GPS'}
+                  {destination.routeCoords ? ' · Foot route' : ''}
+                </div>
+              </div>
+              <button
+                onClick={() => setDestination(null)}
+                className="p-1.5 rounded-lg hover:bg-white/10 text-[var(--muted-foreground)]"
+                aria-label="Clear destination"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         <div className="pointer-events-auto w-full max-w-lg rounded-[28px] hud-glass p-4 sm:p-5">
           {isActive ? (
             <>

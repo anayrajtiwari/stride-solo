@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
-import type { CustomMapConfig, GpsPoint, MapLayerId } from '../types';
+import type { CustomMapConfig, DestinationPin, GpsPoint, MapLayerId } from '../types';
 import { buildMapStyle, MAP_LAYERS } from '../lib/maps';
 import { registerOfflineTileProtocol } from '../lib/offline-maps';
 import { paceToColor } from '../lib/format';
@@ -16,6 +16,8 @@ interface RouteMapProps {
   filteredTrack: GpsPoint[];
   rawTrack: GpsPoint[];
   currentPosition?: GpsPoint | null;
+  destination?: DestinationPin | null;
+  pinMode?: boolean;
   followUser?: boolean;
   replayIndex?: number | null;
   chaseCamera?: boolean;
@@ -26,6 +28,7 @@ interface RouteMapProps {
   onMapReady?: (map: MapLibreMap) => void;
   onBoundsChange?: (bounds: [number, number, number, number], zoom: number) => void;
   onUserPan?: () => void;
+  onMapPickDestination?: (lat: number, lon: number) => void;
 }
 
 function buildPaceSegmentsGeoJson(track: GpsPoint[], maxIdx?: number) {
@@ -97,6 +100,7 @@ const SOURCE_IDS = {
   outliers: 'route-outliers',
   paceSegments: 'route-pace',
   gpsAccuracy: 'gps-accuracy-circle',
+  destinationLine: 'destination-route-line',
 };
 
 function buildAccuracyGeoJson(pos?: GpsPoint | null) {
@@ -133,6 +137,8 @@ export function RouteMap({
   filteredTrack,
   rawTrack,
   currentPosition,
+  destination = null,
+  pinMode = false,
   followUser = false,
   replayIndex = null,
   chaseCamera = false,
@@ -143,20 +149,26 @@ export function RouteMap({
   onMapReady,
   onBoundsChange,
   onUserPan,
+  onMapPickDestination,
 }: RouteMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const styleReadyRef = useRef(false);
   const runnerMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const destMarkerRef = useRef<maplibregl.Marker | null>(null);
   const startMarkerRef = useRef<maplibregl.Marker | null>(null);
   const endMarkerRef = useRef<maplibregl.Marker | null>(null);
   const hasAutoFittedRef = useRef(false);
   const hasCenteredOnUserRef = useRef(false);
   const onUserPanRef = useRef(onUserPan);
   onUserPanRef.current = onUserPan;
+  const pinModeRef = useRef(pinMode);
+  pinModeRef.current = pinMode;
+  const onPickDestRef = useRef(onMapPickDestination);
+  onPickDestRef.current = onMapPickDestination;
 
-  const dataRef = useRef({ filteredTrack, rawTrack, showRawOverlay, replayIndex, currentPosition });
-  dataRef.current = { filteredTrack, rawTrack, showRawOverlay, replayIndex, currentPosition };
+  const dataRef = useRef({ filteredTrack, rawTrack, showRawOverlay, replayIndex, currentPosition, destination });
+  dataRef.current = { filteredTrack, rawTrack, showRawOverlay, replayIndex, currentPosition, destination };
 
   const activeLayerMeta = useMemo(
     () => MAP_LAYERS.find((l) => l.id === layerId) ?? MAP_LAYERS[0],
@@ -185,6 +197,63 @@ export function RouteMap({
       buildPaceSegmentsGeoJson(fTrack, rIdx !== null && rIdx !== undefined ? rIdx : undefined)
     );
     ensureSource(SOURCE_IDS.gpsAccuracy, buildAccuracyGeoJson(rIdx === null ? dataRef.current.currentPosition : null));
+
+    const dest = dataRef.current.destination;
+    const pos = dataRef.current.currentPosition;
+    const destLineCoords: [number, number][] =
+      dest && rIdx === null
+        ? dest.routeCoords && dest.routeCoords.length >= 2
+          ? dest.routeCoords
+          : pos
+          ? [
+              [pos.lon, pos.lat],
+              [dest.lon, dest.lat],
+            ]
+          : []
+        : [];
+    ensureSource(SOURCE_IDS.destinationLine, {
+      type: 'FeatureCollection',
+      features:
+        destLineCoords.length >= 2
+          ? [
+              {
+                type: 'Feature',
+                properties: {},
+                geometry: { type: 'LineString', coordinates: destLineCoords },
+              },
+            ]
+          : [],
+    });
+
+    if (!map.getLayer('destination-route-glow')) {
+      map.addLayer({
+        id: 'destination-route-glow',
+        type: 'line',
+        source: SOURCE_IDS.destinationLine,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': '#c8ff00',
+          'line-width': 8,
+          'line-blur': 4,
+          'line-opacity': 0.25,
+        },
+      });
+    }
+
+    if (!map.getLayer('destination-route-dash')) {
+      map.addLayer({
+        id: 'destination-route-dash',
+        type: 'line',
+        source: SOURCE_IDS.destinationLine,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': '#c8ff00',
+          'line-width': 3.2,
+          'line-dasharray': [2.2, 2],
+          'line-opacity': 0.95,
+        },
+      });
+    }
 
     if (!map.getLayer('gps-accuracy-fill')) {
       map.addLayer({
@@ -328,6 +397,12 @@ export function RouteMap({
       onUserPanRef.current?.();
     });
 
+    map.on('click', (e) => {
+      if (pinModeRef.current && onPickDestRef.current) {
+        onPickDestRef.current(e.lngLat.lat, e.lngLat.lng);
+      }
+    });
+
     const emitBounds = () => {
       if (!onBoundsChange) return;
       const b = map.getBounds();
@@ -354,9 +429,11 @@ export function RouteMap({
     return () => {
       resizeObserver.disconnect();
       runnerMarkerRef.current?.remove();
+      destMarkerRef.current?.remove();
       startMarkerRef.current?.remove();
       endMarkerRef.current?.remove();
       runnerMarkerRef.current = null;
+      destMarkerRef.current = null;
       startMarkerRef.current = null;
       endMarkerRef.current = null;
       map.remove();
@@ -388,7 +465,33 @@ export function RouteMap({
   useEffect(() => {
     syncRouteLayers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filteredTrack, rawTrack, showRawOverlay, replayIndex, currentPosition]);
+  }, [filteredTrack, rawTrack, showRawOverlay, replayIndex, currentPosition, destination]);
+
+  // Update destination pin marker on the map
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (!destination) {
+      destMarkerRef.current?.remove();
+      destMarkerRef.current = null;
+      return;
+    }
+
+    if (!destMarkerRef.current) {
+      const el = document.createElement('div');
+      el.style.cssText = 'position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;';
+      el.innerHTML = `
+        <div style="width:18px;height:18px;transform:rotate(45deg);border-radius:4px;background:#c8ff00;border:2.5px solid #050608;box-shadow:0 0 18px rgba(200,255,0,0.85);"></div>
+        <div style="position:absolute;width:6px;height:6px;border-radius:9999px;background:#050608;"></div>
+      `;
+      destMarkerRef.current = new maplibregl.Marker({ element: el })
+        .setLngLat([destination.lon, destination.lat])
+        .addTo(map);
+    } else {
+      destMarkerRef.current.setLngLat([destination.lon, destination.lat]);
+    }
+  }, [destination]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -533,7 +636,7 @@ export function RouteMap({
   return (
     <div
       ref={containerRef}
-      className={`w-full h-full relative select-none ${className}`}
+      className={`w-full h-full relative select-none ${pinMode ? 'cursor-crosshair' : ''} ${className}`}
       aria-label="Interactive open-source running map"
     />
   );

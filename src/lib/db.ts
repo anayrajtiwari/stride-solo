@@ -30,14 +30,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
     attribution: 'Custom Provider',
     maxZoom: 19,
   },
-  updater: {
-    repo: '',
-    branch: 'main',
-    channel: 'releases',
-    autoCheck: true,
-    lastCheckedAt: null,
-    skippedVersion: null,
-  },
 };
 
 function openDb(): Promise<IDBDatabase> {
@@ -120,7 +112,6 @@ export function loadSettings(): AppSettings {
       ...parsed,
       gps: { ...DEFAULT_SETTINGS.gps, ...(parsed.gps ?? {}) },
       customMap: { ...DEFAULT_SETTINGS.customMap, ...(parsed.customMap ?? {}) },
-      updater: { ...DEFAULT_SETTINGS.updater, ...(parsed.updater ?? {}) },
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -214,7 +205,6 @@ export async function importFullBackup(jsonText: string): Promise<{ runsImported
       ...parsed.settings,
       gps: { ...DEFAULT_SETTINGS.gps, ...(parsed.settings.gps ?? {}) },
       customMap: { ...DEFAULT_SETTINGS.customMap, ...(parsed.settings.customMap ?? {}) },
-      updater: { ...DEFAULT_SETTINGS.updater, ...(parsed.settings.updater ?? {}) },
     });
   }
   const runs = Array.isArray(parsed.runs) ? parsed.runs : [];

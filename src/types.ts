@@ -21,8 +21,6 @@ export type UnitSystem = 'metric' | 'imperial';
 
 export type AppTheme = 'dark' | 'light';
 
-export type UpdateChannel = 'releases' | 'branch';
-
 export interface GpsPoint {
   lat: number;
   lon: number;
@@ -33,6 +31,15 @@ export interface GpsPoint {
   heading?: number; // degrees
   isOutlier?: boolean;
   outlierReason?: 'accuracy' | 'speed' | 'accel' | 'stationary';
+}
+
+export interface DestinationPin {
+  lat: number;
+  lon: number;
+  name: string;
+  routeCoords?: [number, number][]; // [lon, lat] along foot paths from OSRM
+  routeDistanceM?: number;
+  routeDurationS?: number;
 }
 
 export interface RunSplit {
@@ -84,7 +91,7 @@ export interface RunRecord {
 export interface CustomMapConfig {
   name: string;
   mode: 'xyz' | 'style';
-  url: string; // XYZ template e.g. https://.../{z}/{x}/{y}.png?key={key} or MapLibre style JSON URL
+  url: string;
   apiKey: string;
   attribution: string;
   maxZoom: number;
@@ -101,15 +108,6 @@ export interface FilterConfig {
   autoPauseSpeedMs: number;
 }
 
-export interface UpdaterConfig {
-  repo: string; // owner/repo
-  branch: string;
-  channel: UpdateChannel;
-  autoCheck: boolean;
-  lastCheckedAt: number | null;
-  skippedVersion: string | null;
-}
-
 export interface AppSettings {
   units: UnitSystem;
   theme: AppTheme;
@@ -122,23 +120,6 @@ export interface AppSettings {
   voiceHaptics: boolean;
   gps: FilterConfig;
   customMap: CustomMapConfig;
-  updater: UpdaterConfig;
-}
-
-export interface UpdateCheckResult {
-  status: 'up-to-date' | 'update-available' | 'error' | 'unconfigured';
-  currentVersion: string;
-  latestVersion?: string;
-  releaseTitle?: string;
-  releaseNotes?: string;
-  publishedAt?: string;
-  htmlUrl?: string;
-  apkUrl?: string;
-  apkName?: string;
-  apkSizeBytes?: number;
-  commitSha?: string;
-  error?: string;
-  source?: 'github-release' | 'github-branch' | 'manifest' | 'service-worker';
 }
 
 export interface PersonalRecords {
@@ -148,4 +129,13 @@ export interface PersonalRecords {
   longestRunM: number | null;
   highestGainM: number | null;
   bestAvgPaceSecPerKm: number | null;
+}
+
+export interface PaceZoneBreakdown {
+  id: 'z1' | 'z2' | 'z3' | 'z4' | 'z5';
+  label: string;
+  range: string;
+  color: string;
+  seconds: number;
+  pct: number;
 }

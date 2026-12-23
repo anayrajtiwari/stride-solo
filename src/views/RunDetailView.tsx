@@ -1,16 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowLeft,
+  Award,
   Camera,
   Download,
   Eye,
   EyeOff,
+  Flame,
   Layers,
   Mountain,
   Pause,
   Play,
   RotateCcw,
+  Share2,
   ShieldCheck,
   Trash2,
   WifiOff,
@@ -20,6 +23,8 @@ import { RouteMap } from '../components/RouteMap';
 import { LayerPicker } from '../components/LayerPicker';
 import { OfflineRegionModal } from '../components/OfflineRegionModal';
 import { ElevationPaceChart } from '../components/ElevationPaceChart';
+import { PostRunStoryModal } from '../components/PostRunStoryModal';
+import { computeRunInsights } from '../lib/analytics';
 import {
   distanceUnitLabel,
   elevationUnitLabel,
@@ -36,6 +41,7 @@ import { estimateRollingSpeedMs, speedMsToPaceSecPerKm } from '../lib/gps-filter
 
 interface RunDetailViewProps {
   run: RunRecord;
+  allRuns: RunRecord[];
   settings: AppSettings;
   activeLayer: MapLayerId;
   onChangeLayer: (id: MapLayerId) => void;
@@ -51,6 +57,7 @@ const SPEED_OPTIONS = [0.5, 1, 2, 4, 8, 16];
 
 export function RunDetailView({
   run,
+  allRuns,
   settings,
   activeLayer,
   onChangeLayer,
@@ -63,6 +70,8 @@ export function RunDetailView({
 }: RunDetailViewProps) {
   const [layerOpen, setLayerOpen] = useState(false);
   const [offlineOpen, setOfflineOpen] = useState(false);
+  const [storyOpen, setStoryOpen] = useState(false);
+  const insights = useMemo(() => computeRunInsights(run, allRuns), [run, allRuns]);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(2);
   const [chaseCamera, setChaseCamera] = useState(true);
@@ -322,6 +331,13 @@ export function RunDetailView({
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <button
+                onClick={() => setStoryOpen(true)}
+                className="h-9 px-3 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-[11px] font-mono-num font-bold flex items-center gap-1.5 shadow"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                Story
+              </button>
+              <button
                 onClick={() => downloadTextFile(`${safeSlug}.gpx`, exportRunToGpx(run, false), 'application/gpx+xml')}
                 className="h-9 px-3 rounded-xl instrument-card text-[11px] font-mono-num font-bold flex items-center gap-1.5 hover:border-[var(--primary)]/50"
               >
@@ -369,6 +385,81 @@ export function RunDetailView({
                 <div className="text-[9px] font-mono-num text-[var(--muted-foreground)] uppercase mt-1">{stat.unit}</div>
               </div>
             ))}
+          </div>
+
+          {/* Effort & Extended Strava-Style Stats */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {[
+              { label: 'Effort Load', value: String(insights.effortScore), unit: 'relative', accent: true },
+              { label: 'Max Speed', value: formatSpeed(insights.maxSpeedMs, settings.units), unit: speedUnitLabel(settings.units) },
+              { label: 'Calories', value: String(run.calories), unit: 'kcal' },
+              { label: 'Consistency', value: `${insights.consistencyPct}%`, unit: `grade ${insights.avgGradePct}%`, emerald: true },
+            ].map((item) => (
+              <div key={item.label} className="rounded-2xl instrument-card p-3">
+                <div className="text-[9px] font-mono-num uppercase tracking-[0.18em] text-[var(--muted-foreground)]">
+                  {item.label}
+                </div>
+                <div
+                  className={`font-display text-3xl font-black italic leading-none mt-1 ${
+                    item.accent ? 'text-[var(--volt)]' : item.emerald ? 'text-[var(--emerald)]' : ''
+                  }`}
+                >
+                  {item.value}
+                </div>
+                <div className="text-[9px] font-mono-num uppercase text-[var(--muted-foreground)] mt-0.5">{item.unit}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Unlocked Achievements */}
+          {insights.badges.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {insights.badges.map((b) => (
+                <span
+                  key={b.id}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-mono-num font-bold border ${
+                    b.tone === 'volt'
+                      ? 'bg-[var(--volt)]/14 border-[var(--volt)]/40 text-[var(--volt)]'
+                      : b.tone === 'emerald'
+                      ? 'bg-[var(--emerald)]/14 border-[var(--emerald)]/40 text-[var(--emerald)]'
+                      : b.tone === 'sky'
+                      ? 'bg-sky-500/14 border-sky-400/40 text-sky-300'
+                      : 'bg-[var(--primary)]/14 border-[var(--primary)]/40 text-[var(--primary)]'
+                  }`}
+                >
+                  <Award className="w-3.5 h-3.5" />
+                  {b.title}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* Pace Zones Breakdown */}
+          <div className="rounded-2xl instrument-card p-4">
+            <div className="flex items-center gap-2 mb-3">
+              <Flame className="w-4 h-4 text-[var(--primary)]" />
+              <h2 className="font-display text-lg font-extrabold uppercase tracking-wide">
+                Pace Zone Distribution
+              </h2>
+            </div>
+            <div className="flex flex-col gap-2">
+              {insights.zones.map((z) => (
+                <div key={z.id} className="flex items-center gap-3 text-[11px] font-mono-num">
+                  <span className="w-24 text-[var(--muted-foreground)] truncate">{z.label}</span>
+                  <div className="flex-1 h-4 rounded-full bg-white/5 overflow-hidden">
+                    <motion.div
+                      initial={{ scaleX: 0 }}
+                      animate={{ scaleX: 1 }}
+                      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                      style={{ width: `${Math.max(z.pct > 0 ? 4 : 0, z.pct)}%`, background: z.color, transformOrigin: 'left' }}
+                      className="h-full rounded-full"
+                    />
+                  </div>
+                  <span className="w-10 text-right font-bold">{z.pct}%</span>
+                  <span className="w-14 text-right text-[10px] text-[var(--muted-foreground)]">{z.range}</span>
+                </div>
+              ))}
+            </div>
           </div>
 
           {/* Kalman Precision Audit */}
@@ -487,6 +578,14 @@ export function RunDetailView({
         currentBounds={mapBounds}
         currentZoom={mapZoom}
         onClose={() => setOfflineOpen(false)}
+      />
+
+      <PostRunStoryModal
+        open={storyOpen}
+        run={run}
+        allRuns={allRuns}
+        settings={settings}
+        onClose={() => setStoryOpen(false)}
       />
     </motion.div>
   );
