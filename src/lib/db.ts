@@ -1,6 +1,6 @@
 import type { AppSettings, RunRecord } from '../types';
-import { calculateSplits, GPS_PRESETS, processTrack } from './gps-filter';
-import { generateSimulatedTrack, LIVE_SIM_TEMPLATES } from './simulator';
+import { calculateSplits, GPS_PRESETS } from './gps-filter';
+import { normalizeLayerId } from './maps';
 
 const DB_NAME = 'stride_solo_db';
 const DB_VERSION = 1;
@@ -48,60 +48,43 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-function buildDemoRuns(settings: AppSettings): RunRecord[] {
+function buildWelcomeActivity(): RunRecord {
   const now = Date.now();
-  const offsetsDays = [1, 3, 6];
-  const titles = [
-    'Morning Tempo · Central Park',
-    'Ridge Climb · Marin Headlands',
-    'Easy Recovery · Cubbon Loop',
-  ];
-
-  return LIVE_SIM_TEMPLATES.map((tpl, idx) => {
-    const startMs = now - offsetsDays[idx] * 86400_000 + 6.5 * 3600_000;
-    const raw = generateSimulatedTrack(tpl, startMs);
-    const processed = processTrack(raw, settings.gps);
-    const durationS =
-      processed.filtered.length >= 2
-        ? Math.max(
-            60,
-            (processed.filtered[processed.filtered.length - 1].time -
-              processed.filtered[0].time) /
-              1000
-          )
-        : 1200;
-    const distanceM = processed.stats.filteredDistanceM;
-    const avgPace = distanceM > 0 ? durationS / (distanceM / 1000) : 300;
-    const splits = calculateSplits(processed.filtered, 1000);
-    const bestPace = splits.reduce(
-      (min, s) => (s.paceSecPerKm > 0 && s.paceSecPerKm < min ? s.paceSecPerKm : min),
-      avgPace
-    );
-
-    return {
-      id: `demo_run_${idx + 1}`,
-      name: titles[idx],
-      activityType: 'run',
-      notes: 'Sample solo run with realistic multipath jitter so you can test Raw vs Kalman-filtered GPS and 3D flyover replay.',
-      createdAt: startMs,
-      durationS,
-      elapsedS: durationS,
-      distanceM,
-      rawDistanceM: processed.stats.rawDistanceM,
-      eleGainM: processed.eleGainM,
-      eleLossM: processed.eleLossM,
-      avgPaceSecPerKm: avgPace,
-      bestPaceSecPerKm: bestPace,
-      calories: Math.round((distanceM / 1000) * 63),
-      rawTrack: processed.rawTagged,
-      filteredTrack: processed.filtered,
-      laps: [],
-      splits,
-      accuracyStats: processed.stats,
-      source: 'simulated',
-      presetUsed: settings.gps.preset,
-    };
-  });
+  return {
+    id: 'welcome_activity',
+    name: 'Welcome',
+    activityType: 'run',
+    notes: 'Record your first run or ride to see your route, pace, elevation, and stats here.',
+    createdAt: now,
+    durationS: 0,
+    elapsedS: 0,
+    distanceM: 0,
+    rawDistanceM: 0,
+    eleGainM: 0,
+    eleLossM: 0,
+    avgPaceSecPerKm: 0,
+    bestPaceSecPerKm: 0,
+    calories: 0,
+    rawTrack: [],
+    filteredTrack: [],
+    laps: [],
+    splits: [],
+    accuracyStats: {
+      rawPoints: 0,
+      acceptedPoints: 0,
+      rejectedOutliers: 0,
+      stationaryFiltered: 0,
+      rawDistanceM: 0,
+      filteredDistanceM: 0,
+      driftRemovedM: 0,
+      driftRemovedPct: 0,
+      avgAccuracyM: 0,
+      bestAccuracyM: 0,
+      confidenceScore: 0,
+    },
+    source: 'live',
+    presetUsed: 'balanced',
+  };
 }
 
 export function loadSettings(): AppSettings {
@@ -112,6 +95,7 @@ export function loadSettings(): AppSettings {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      defaultLayer: normalizeLayerId(parsed.defaultLayer),
       gps: { ...DEFAULT_SETTINGS.gps, ...(parsed.gps ?? {}) },
       customMap: { ...DEFAULT_SETTINGS.customMap, ...(parsed.customMap ?? {}) },
     };
@@ -131,6 +115,20 @@ export function saveSettings(settings: AppSettings): void {
 export async function loadAllRuns(seedIfEmpty = true): Promise<RunRecord[]> {
   try {
     const db = await openDb();
+
+    // One-time clean reset: clear old seeded demo runs and start fresh with just "Welcome"
+    if (seedIfEmpty && !localStorage.getItem('stridesolo_welcome_reset_v2')) {
+      localStorage.setItem('stridesolo_welcome_reset_v2', '1');
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(RUNS_STORE, 'readwrite');
+        tx.objectStore(RUNS_STORE).clear();
+        tx.objectStore(RUNS_STORE).put(buildWelcomeActivity());
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+      return [buildWelcomeActivity()];
+    }
+
     const existing = await new Promise<RunRecord[]>((resolve, reject) => {
       const tx = db.transaction(RUNS_STORE, 'readonly');
       const store = tx.objectStore(RUNS_STORE);
@@ -139,18 +137,15 @@ export async function loadAllRuns(seedIfEmpty = true): Promise<RunRecord[]> {
       req.onerror = () => reject(req.error);
     });
 
-    if (existing.length === 0 && seedIfEmpty && !localStorage.getItem('stridesolo_seeded_v1')) {
-      const demo = buildDemoRuns(loadSettings());
-      localStorage.setItem('stridesolo_seeded_v1', '1');
-      for (const r of demo) {
-        await saveRun(r);
-      }
-      return demo.sort((a, b) => b.createdAt - a.createdAt);
+    if (existing.length === 0 && seedIfEmpty) {
+      const welcome = buildWelcomeActivity();
+      await saveRun(welcome);
+      return [welcome];
     }
 
     return existing.sort((a, b) => b.createdAt - a.createdAt);
   } catch {
-    return buildDemoRuns(loadSettings());
+    return [buildWelcomeActivity()];
   }
 }
 

@@ -51,9 +51,10 @@ export function StatsView({ runs, settings }: StatsViewProps) {
   }, [runs]);
 
   const streak = useMemo(() => {
-    if (runs.length === 0) return 0;
+    const realRuns = runs.filter((r) => r.distanceM > 0 || r.durationS > 0);
+    if (realRuns.length === 0) return 0;
     const daySet = new Set(
-      runs.map((r) => {
+      realRuns.map((r) => {
         const d = new Date(r.createdAt);
         d.setHours(0, 0, 0, 0);
         return d.getTime();

@@ -222,15 +222,6 @@ export function RunDetailView({
               <WifiOff className="w-4 h-4" />
             </button>
             <button
-              onClick={onToggle3D}
-              className={`w-10 h-10 rounded-2xl hud-glass flex items-center justify-center active:scale-95 transition-all ${
-                settings.terrain3dEnabled ? 'text-[var(--primary)] border-[var(--primary)]/50' : ''
-              }`}
-              title="Toggle 3D Terrain"
-            >
-              <Mountain className="w-4 h-4" />
-            </button>
-            <button
               onClick={() => setLayerOpen(true)}
               className="w-10 h-10 rounded-2xl hud-glass flex items-center justify-center active:scale-95 transition-all"
               title="Switch Map Layer"

@@ -14,7 +14,7 @@ import { PostRunStoryModal } from './components/PostRunStoryModal';
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Navigation }[] = [
   { id: 'record', label: 'Record', icon: Navigation },
-  { id: 'runs', label: 'Runs', icon: ListChecks },
+  { id: 'runs', label: 'Activities', icon: ListChecks },
   { id: 'stats', label: 'Stats', icon: BarChart3 },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
@@ -100,7 +100,7 @@ export function App() {
       updateSettings({
         ...settings,
         defaultLayer: id,
-        terrain3dEnabled: id === 'terrain3d' || id === 'hillshade' ? true : settings.terrain3dEnabled,
+        terrain3dEnabled: false,
       });
     },
     [settings, updateSettings]

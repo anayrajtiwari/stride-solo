@@ -9,11 +9,8 @@ export type MapLayerId =
   | 'satellite'
   | 'hybrid'
   | 'topo'
-  | 'terrain3d'
   | 'cycling'
-  | 'light'
-  | 'hillshade'
-  | 'custom';
+  | 'light';
 
 export type GpsPreset = 'balanced' | 'strict' | 'trail' | 'raw';
 

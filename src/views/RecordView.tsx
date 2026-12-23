@@ -360,20 +360,9 @@ export function RecordView({
             onClick={() => setOfflineOpen(true)}
             className="w-10 h-10 rounded-2xl hud-glass flex items-center justify-center text-[var(--emerald)] hover:border-[var(--emerald)]/50 transition-all active:scale-95"
             aria-label="Offline maps"
-            title="Offline Open-Source Maps"
+            title="Offline maps"
           >
             <WifiOff className="w-4 h-4" />
-          </button>
-
-          <button
-            onClick={onToggle3D}
-            className={`w-10 h-10 rounded-2xl hud-glass flex items-center justify-center transition-all active:scale-95 ${
-              settings.terrain3dEnabled ? 'border-[var(--primary)] text-[var(--primary)]' : 'text-[var(--foreground)]'
-            }`}
-            aria-label="Toggle 3D terrain"
-            title="Toggle 3D Terrain"
-          >
-            <Mountain className="w-4 h-4" />
           </button>
 
           <button
