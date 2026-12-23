@@ -320,33 +320,33 @@ export function RunDetailView({
       {/* Editorial Analytics Body */}
       <div className="flex-1 scroll-area topo-bg px-4 py-5 pb-[calc(36px+var(--safe-bottom))]">
         <div className="max-w-3xl mx-auto flex flex-col gap-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="min-w-0">
               <div className="text-[10px] font-mono-num uppercase tracking-[0.2em] text-[var(--primary)]">
-                {new Date(run.createdAt).toLocaleString()} · {run.presetUsed.toUpperCase()}
+                {new Date(run.createdAt).toLocaleString()} · {(run.activityType === 'ride' ? 'RIDE' : 'RUN')} · {run.presetUsed.toUpperCase()}
               </div>
-              <h1 className="font-display text-4xl font-black italic uppercase tracking-tight leading-[0.9] mt-1">
+              <h1 className="font-display text-3xl sm:text-4xl font-black italic uppercase tracking-tight leading-[0.92] mt-1 break-words">
                 {run.name}
               </h1>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 onClick={() => setStoryOpen(true)}
-                className="h-9 px-3 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-[11px] font-mono-num font-bold flex items-center gap-1.5 shadow"
+                className="flex-1 sm:flex-initial h-10 sm:h-9 px-3.5 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-[11px] font-mono-num font-bold flex items-center justify-center gap-1.5 shadow"
               >
                 <Share2 className="w-3.5 h-3.5" />
                 Story
               </button>
               <button
                 onClick={() => downloadTextFile(`${safeSlug}.gpx`, exportRunToGpx(run, false), 'application/gpx+xml')}
-                className="h-9 px-3 rounded-xl instrument-card text-[11px] font-mono-num font-bold flex items-center gap-1.5 hover:border-[var(--primary)]/50"
+                className="h-10 sm:h-9 px-3 rounded-xl instrument-card text-[11px] font-mono-num font-bold flex items-center gap-1.5 hover:border-[var(--primary)]/50"
               >
                 <Download className="w-3.5 h-3.5 text-[var(--primary)]" />
                 GPX
               </button>
               <button
                 onClick={() => downloadTextFile(`${safeSlug}.geojson`, exportRunToGeoJson(run), 'application/geo+json')}
-                className="h-9 px-3 rounded-xl instrument-card text-[11px] font-mono-num font-bold hover:border-[var(--primary)]/50"
+                className="h-10 sm:h-9 px-3 rounded-xl instrument-card text-[11px] font-mono-num font-bold hover:border-[var(--primary)]/50"
               >
                 JSON
               </button>
@@ -355,8 +355,8 @@ export function RunDetailView({
                   onDelete(run.id);
                   onBack();
                 }}
-                className="w-9 h-9 rounded-xl bg-rose-500/12 border border-rose-500/30 text-rose-400 flex items-center justify-center hover:bg-rose-500/20"
-                title="Delete run"
+                className="w-10 h-10 sm:w-9 sm:h-9 rounded-xl bg-rose-500/12 border border-rose-500/30 text-rose-400 flex items-center justify-center hover:bg-rose-500/20"
+                title="Delete session"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
