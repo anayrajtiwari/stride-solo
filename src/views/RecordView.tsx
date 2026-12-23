@@ -39,6 +39,7 @@ interface RecordViewProps {
   onToggleTrails: () => void;
   onToggleRawOverlay: () => void;
   onOpenCustomSettings: () => void;
+  onRequestLocation: () => void;
   onStart: (simulate?: boolean) => void;
   onPause: () => void;
   onResume: () => void;
@@ -56,6 +57,7 @@ export function RecordView({
   onToggleTrails,
   onToggleRawOverlay,
   onOpenCustomSettings,
+  onRequestLocation,
   onStart,
   onPause,
   onResume,
@@ -67,6 +69,7 @@ export function RecordView({
   const [offlineOpen, setOfflineOpen] = useState(false);
   const [followUser, setFollowUser] = useState(true);
   const [fitTrigger, setFitTrigger] = useState(0);
+  const [recenterTrigger, setRecenterTrigger] = useState(0);
   const [savePromptOpen, setSavePromptOpen] = useState(false);
   const [runTitle, setRunTitle] = useState('');
   const [mapBounds, setMapBounds] = useState<[number, number, number, number] | null>(null);
@@ -107,9 +110,11 @@ export function RecordView({
         filteredTrack={tracker.filteredTrack}
         rawTrack={tracker.rawTrack}
         currentPosition={tracker.currentPosition}
-        followUser={followUser && tracker.status === 'recording'}
+        followUser={followUser}
         fitTrigger={fitTrigger}
+        recenterTrigger={recenterTrigger}
         jumpToBounds={jumpToBounds}
+        onUserPan={() => setFollowUser(false)}
         onBoundsChange={(b, z) => {
           setMapBounds(b);
           setMapZoom(z);
@@ -202,14 +207,19 @@ export function RecordView({
 
           <button
             onClick={() => {
-              setFollowUser((f) => !f);
-              setFitTrigger((n) => n + 1);
+              setFollowUser(true);
+              setRecenterTrigger((n) => n + 1);
+              if (!tracker.hasLiveFix && !tracker.isSimulating) {
+                onRequestLocation();
+              } else {
+                setFitTrigger((n) => n + 1);
+              }
             }}
             className={`w-10 h-10 rounded-2xl hud-glass flex items-center justify-center transition-all active:scale-95 ${
               followUser ? 'text-[var(--emerald)]' : 'text-[var(--muted-foreground)]'
             }`}
-            aria-label="Re-center map"
-            title={followUser ? 'Tracking runner' : 'Re-center map'}
+            aria-label="Locate me"
+            title={followUser ? 'Locked to your location' : 'Fly to my location'}
           >
             <Compass className="w-4 h-4" />
           </button>
@@ -328,14 +338,40 @@ export function RecordView({
               </div>
             </>
           ) : (
-            <div className="flex flex-col gap-3.5">
+            <div className="flex flex-col gap-3">
+              {/* Ask for location clearly when we don't have a live GPS lock yet */}
+              {!tracker.hasLiveFix && !tracker.isSimulating && (
+                <div className="rounded-2xl bg-[var(--emerald)]/10 border border-[var(--emerald)]/35 p-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-mono-num uppercase tracking-widest text-[var(--emerald)] font-bold">
+                      {tracker.permissionState === 'denied' ? 'Location Blocked' : 'Enable Live GPS'}
+                    </div>
+                    <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5 leading-snug">
+                      {tracker.permissionState === 'denied'
+                        ? 'Allow location in browser/phone settings so the map jumps to you.'
+                        : 'Grant location access to center the map on your exact spot and auto-cache nearby tiles.'}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setFollowUser(true);
+                      setRecenterTrigger((n) => n + 1);
+                      onRequestLocation();
+                    }}
+                    className="h-9 px-3.5 rounded-xl bg-[var(--emerald)] text-zinc-950 font-display text-sm font-black uppercase tracking-wider shrink-0 active:scale-95 transition-all"
+                  >
+                    Allow
+                  </button>
+                </div>
+              )}
+
               <div className="flex items-end justify-between gap-2">
                 <div>
                   <div className="text-[10px] font-mono-num uppercase tracking-[0.22em] text-[var(--primary)] font-semibold">
                     SOLO // INSTRUMENT
                   </div>
                   <h2 className="font-display text-3xl sm:text-4xl font-black italic uppercase leading-[0.92] tracking-tight mt-0.5">
-                    Ready to Lock &amp; Run
+                    {tracker.hasLiveFix ? 'Locked on You' : 'Ready to Lock & Run'}
                   </h2>
                 </div>
                 <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-[var(--border-strong)] text-[10px] font-mono-num uppercase tracking-widest text-[var(--emerald)]">

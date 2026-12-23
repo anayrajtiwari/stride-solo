@@ -14,13 +14,38 @@ import {
 import { generateSimulatedTrack, LIVE_SIM_TEMPLATES } from '../lib/simulator';
 
 export type TrackerStatus = 'idle' | 'countdown' | 'recording' | 'paused';
+export type LocationPermissionState = 'prompt' | 'granted' | 'denied' | 'unknown';
+
+const LAST_POS_KEY = 'stridesolo_last_pos_v1';
+
+function loadLastKnownPosition(): GpsPoint | null {
+  try {
+    const raw = localStorage.getItem(LAST_POS_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as GpsPoint;
+    if (Number.isFinite(p.lat) && Number.isFinite(p.lon)) return p;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLastKnownPosition(p: GpsPoint): void {
+  try {
+    localStorage.setItem(LAST_POS_KEY, JSON.stringify({ ...p, isOutlier: false }));
+  } catch {
+    // ignore
+  }
+}
 
 export interface TrackerState {
   status: TrackerStatus;
   countdownValue: number;
+  permissionState: LocationPermissionState;
   gpsStatus: 'searching' | 'weak' | 'good' | 'excellent' | 'error';
   gpsError: string | null;
   currentPosition: GpsPoint | null;
+  hasLiveFix: boolean;
   isSimulating: boolean;
   isAutoPaused: boolean;
   elapsedS: number;
@@ -41,9 +66,11 @@ export interface TrackerState {
 const EMPTY_STATE: TrackerState = {
   status: 'idle',
   countdownValue: 3,
+  permissionState: 'unknown',
   gpsStatus: 'searching',
   gpsError: null,
   currentPosition: null,
+  hasLiveFix: false,
   isSimulating: false,
   isAutoPaused: false,
   elapsedS: 0,
@@ -82,7 +109,10 @@ async function triggerHaptic(enabled: boolean): Promise<void> {
 }
 
 export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean, voiceHaptics: boolean) {
-  const [state, setState] = useState<TrackerState>(EMPTY_STATE);
+  const [state, setState] = useState<TrackerState>(() => {
+    const last = loadLastKnownPosition();
+    return last ? { ...EMPTY_STATE, currentPosition: last } : EMPTY_STATE;
+  });
 
   const kalmanRef = useRef(new GpsKalmanFilter(filterConfig.kalmanProcessNoise));
   const eleRef = useRef(new ElevationSmoother(filterConfig.eleHysteresisM));
@@ -138,9 +168,13 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
     const acc = Number.isFinite(rawPt.accuracy) && rawPt.accuracy > 0 ? rawPt.accuracy : 12;
 
     if (statusRef.current !== 'recording') {
+      const nextPt = { ...rawPt, accuracy: acc };
+      if (!isSimulatingRef.current) saveLastKnownPosition(nextPt);
       setState((prev) => ({
         ...prev,
-        currentPosition: { ...rawPt, accuracy: acc },
+        currentPosition: nextPt,
+        hasLiveFix: true,
+        permissionState: 'granted',
         gpsStatus: classifyAccuracy(acc),
         gpsError: null,
       }));
@@ -272,83 +306,149 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
     }));
   }, []);
 
-  // Watch GPS (Capacitor on Android, navigator.geolocation on Web)
+  const startLiveWatch = useCallback(async () => {
+    if (watchIdRef.current !== null) return;
+    try {
+      if (Capacitor.isNativePlatform()) {
+        const perm = await Geolocation.requestPermissions();
+        const granted = perm.location === 'granted' || perm.coarseLocation === 'granted';
+        if (!granted) {
+          setState((prev) => ({
+            ...prev,
+            permissionState: 'denied',
+            gpsStatus: 'error',
+            gpsError: 'Location permission denied. Enable GPS in Android Settings.',
+          }));
+          return;
+        }
+        setState((prev) => ({ ...prev, permissionState: 'granted', gpsError: null }));
+        const id = await Geolocation.watchPosition(
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 },
+          (pos, err) => {
+            if (isSimulatingRef.current) return;
+            if (err || !pos) {
+              setState((prev) => ({ ...prev, gpsStatus: 'error', gpsError: err?.message || 'GPS signal lost' }));
+              return;
+            }
+            ingestPoint({
+              lat: pos.coords.latitude,
+              lon: pos.coords.longitude,
+              ele: pos.coords.altitude ?? 0,
+              time: pos.timestamp || Date.now(),
+              accuracy: pos.coords.accuracy ?? 12,
+              speed: pos.coords.speed ?? undefined,
+              heading: pos.coords.heading ?? undefined,
+            });
+          }
+        );
+        watchIdRef.current = id;
+      } else if ('geolocation' in navigator) {
+        const id = navigator.geolocation.watchPosition(
+          (pos) => {
+            if (isSimulatingRef.current) return;
+            ingestPoint({
+              lat: pos.coords.latitude,
+              lon: pos.coords.longitude,
+              ele: pos.coords.altitude ?? 0,
+              time: pos.timestamp || Date.now(),
+              accuracy: pos.coords.accuracy ?? 12,
+              speed: pos.coords.speed ?? undefined,
+              heading: pos.coords.heading ?? undefined,
+            });
+          },
+          (err) => {
+            if (isSimulatingRef.current) return;
+            setState((prev) => ({
+              ...prev,
+              permissionState: err.code === 1 ? 'denied' : prev.permissionState,
+              gpsStatus: 'error',
+              gpsError:
+                err.code === 1
+                  ? 'Location blocked by browser. Allow location to see your live map.'
+                  : 'Waiting for GPS fix… move outdoors or try Demo mode.',
+            }));
+          },
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+        );
+        watchIdRef.current = id;
+      } else {
+        setState((prev) => ({
+          ...prev,
+          permissionState: 'denied',
+          gpsStatus: 'error',
+          gpsError: 'Geolocation not supported in this browser.',
+        }));
+      }
+    } catch (err) {
+      setState((prev) => ({
+        ...prev,
+        gpsStatus: 'error',
+        gpsError: err instanceof Error ? err.message : 'Unable to start GPS.',
+      }));
+    }
+  }, [ingestPoint]);
+
+  const requestLocation = useCallback(async () => {
+    setState((prev) => ({ ...prev, gpsStatus: 'searching', gpsError: null }));
+    if (Capacitor.isNativePlatform()) {
+      watchIdRef.current = null;
+      await startLiveWatch();
+      return;
+    }
+    if ('geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          ingestPoint({
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude,
+            ele: pos.coords.altitude ?? 0,
+            time: pos.timestamp || Date.now(),
+            accuracy: pos.coords.accuracy ?? 12,
+            speed: pos.coords.speed ?? undefined,
+            heading: pos.coords.heading ?? undefined,
+          });
+          void startLiveWatch();
+        },
+        (err) => {
+          setState((prev) => ({
+            ...prev,
+            permissionState: err.code === 1 ? 'denied' : 'prompt',
+            gpsStatus: 'error',
+            gpsError:
+              err.code === 1
+                ? 'Location permission denied. Enable it in browser/site settings.'
+                : err.message,
+          }));
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
+      );
+    }
+  }, [ingestPoint, startLiveWatch]);
+
+  // Check permission status & start watching GPS immediately
   useEffect(() => {
     let active = true;
-    const startWatch = async () => {
-      try {
-        if (Capacitor.isNativePlatform()) {
-          const perm = await Geolocation.requestPermissions();
-          if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') {
-            if (active) {
-              setState((prev) => ({ ...prev, gpsStatus: 'error', gpsError: 'Location permission denied.' }));
-            }
-            return;
-          }
-          const id = await Geolocation.watchPosition(
-            { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 },
-            (pos, err) => {
-              if (!active || isSimulatingRef.current) return;
-              if (err || !pos) {
-                setState((prev) => ({ ...prev, gpsStatus: 'error', gpsError: err?.message || 'GPS signal lost' }));
-                return;
+    const init = async () => {
+      if (!Capacitor.isNativePlatform() && 'permissions' in navigator) {
+        try {
+          const status = await navigator.permissions.query({ name: 'geolocation' as PermissionName });
+          if (active) {
+            setState((prev) => ({ ...prev, permissionState: status.state as LocationPermissionState }));
+            status.onchange = () => {
+              if (active) {
+                setState((prev) => ({ ...prev, permissionState: status.state as LocationPermissionState }));
+                if (status.state === 'granted') void startLiveWatch();
               }
-              ingestPoint({
-                lat: pos.coords.latitude,
-                lon: pos.coords.longitude,
-                ele: pos.coords.altitude ?? 0,
-                time: pos.timestamp || Date.now(),
-                accuracy: pos.coords.accuracy ?? 12,
-                speed: pos.coords.speed ?? undefined,
-                heading: pos.coords.heading ?? undefined,
-              });
-            }
-          );
-          watchIdRef.current = id;
-        } else if ('geolocation' in navigator) {
-          const id = navigator.geolocation.watchPosition(
-            (pos) => {
-              if (!active || isSimulatingRef.current) return;
-              ingestPoint({
-                lat: pos.coords.latitude,
-                lon: pos.coords.longitude,
-                ele: pos.coords.altitude ?? 0,
-                time: pos.timestamp || Date.now(),
-                accuracy: pos.coords.accuracy ?? 12,
-                speed: pos.coords.speed ?? undefined,
-                heading: pos.coords.heading ?? undefined,
-              });
-            },
-            (err) => {
-              if (!active || isSimulatingRef.current) return;
-              setState((prev) => ({
-                ...prev,
-                gpsStatus: 'error',
-                gpsError: err.code === 1 ? 'Location denied — use Simulate Run to test indoors.' : err.message,
-              }));
-            },
-            { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
-          );
-          watchIdRef.current = id;
-        } else {
-          setState((prev) => ({
-            ...prev,
-            gpsStatus: 'error',
-            gpsError: 'Geolocation unavailable — try Simulate Run.',
-          }));
-        }
-      } catch (err) {
-        if (active) {
-          setState((prev) => ({
-            ...prev,
-            gpsStatus: 'error',
-            gpsError: err instanceof Error ? err.message : 'Unable to start GPS.',
-          }));
+            };
+          }
+        } catch {
+          // ignore unsupported Permissions API
         }
       }
+      if (active) await startLiveWatch();
     };
+    void init();
 
-    startWatch();
     return () => {
       active = false;
       if (watchIdRef.current !== null) {
@@ -360,7 +460,7 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
         watchIdRef.current = null;
       }
     };
-  }, [ingestPoint]);
+  }, [startLiveWatch]);
 
   // Moving/elapsed timer
   useEffect(() => {
@@ -581,6 +681,7 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
 
   return {
     state,
+    requestLocation,
     startRun,
     pauseRun,
     resumeRun,

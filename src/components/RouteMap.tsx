@@ -20,10 +20,12 @@ interface RouteMapProps {
   replayIndex?: number | null;
   chaseCamera?: boolean;
   fitTrigger?: number;
+  recenterTrigger?: number;
   jumpToBounds?: [number, number, number, number] | null;
   className?: string;
   onMapReady?: (map: MapLibreMap) => void;
   onBoundsChange?: (bounds: [number, number, number, number], zoom: number) => void;
+  onUserPan?: () => void;
 }
 
 function buildPaceSegmentsGeoJson(track: GpsPoint[], maxIdx?: number) {
@@ -109,10 +111,12 @@ export function RouteMap({
   replayIndex = null,
   chaseCamera = false,
   fitTrigger = 0,
+  recenterTrigger = 0,
   jumpToBounds = null,
   className = '',
   onMapReady,
   onBoundsChange,
+  onUserPan,
 }: RouteMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -121,6 +125,9 @@ export function RouteMap({
   const startMarkerRef = useRef<maplibregl.Marker | null>(null);
   const endMarkerRef = useRef<maplibregl.Marker | null>(null);
   const hasAutoFittedRef = useRef(false);
+  const hasCenteredOnUserRef = useRef(false);
+  const onUserPanRef = useRef(onUserPan);
+  onUserPanRef.current = onUserPan;
 
   const dataRef = useRef({ filteredTrack, rawTrack, showRawOverlay, replayIndex });
   dataRef.current = { filteredTrack, rawTrack, showRawOverlay, replayIndex };
@@ -249,17 +256,23 @@ export function RouteMap({
         ? [filteredTrack[0].lon, filteredTrack[0].lat]
         : currentPosition
         ? [currentPosition.lon, currentPosition.lat]
-        : [-73.9712, 40.7735];
+        : [20, 20];
+
+    const initialZoom = filteredTrack.length > 0 ? 14 : currentPosition ? 15 : 2;
 
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: buildMapStyle(layerId, customMap, terrain3d, trailsOverlay),
       center: initialCenter,
-      zoom: filteredTrack.length > 0 ? 14 : 13,
+      zoom: initialZoom,
       pitch: activeLayerMeta.defaultPitch ?? (terrain3d ? 55 : 0),
       bearing: 0,
       maxPitch: 75,
       attributionControl: { compact: true },
+    });
+
+    map.on('dragstart', () => {
+      onUserPanRef.current?.();
     });
 
     const emitBounds = () => {
@@ -425,14 +438,38 @@ export function RouteMap({
         duration: 240,
         easing: (t) => t,
       });
-    } else if (followUser && currentPosition) {
-      map.easeTo({
-        center: [currentPosition.lon, currentPosition.lat],
-        zoom: Math.max(map.getZoom(), 15.5),
-        duration: 450,
-      });
+    } else if (followUser && currentPosition && replayIndex === null) {
+      if (!hasCenteredOnUserRef.current) {
+        hasCenteredOnUserRef.current = true;
+        map.flyTo({
+          center: [currentPosition.lon, currentPosition.lat],
+          zoom: 15.5,
+          duration: 1100,
+          essential: true,
+        });
+      } else {
+        map.easeTo({
+          center: [currentPosition.lon, currentPosition.lat],
+          zoom: Math.max(map.getZoom(), 14.5),
+          duration: 450,
+        });
+      }
     }
   }, [currentPosition, filteredTrack, replayIndex, chaseCamera, followUser]);
+
+  // Explicit Locate Me button flyTo
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !currentPosition || recenterTrigger === 0) return;
+    hasCenteredOnUserRef.current = true;
+    map.flyTo({
+      center: [currentPosition.lon, currentPosition.lat],
+      zoom: Math.max(map.getZoom(), 15.5),
+      duration: 800,
+      essential: true,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recenterTrigger]);
 
   return (
     <div

@@ -241,6 +241,7 @@ export function App() {
               onToggleTrails={handleToggleTrails}
               onToggleRawOverlay={handleToggleRawOverlay}
               onOpenCustomSettings={handleOpenCustomSettings}
+              onRequestLocation={tracker.requestLocation}
               onStart={tracker.startRun}
               onPause={tracker.pauseRun}
               onResume={tracker.resumeRun}
