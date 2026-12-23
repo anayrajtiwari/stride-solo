@@ -6,9 +6,11 @@ import type { FilterConfig, GpsAccuracyStats, GpsPoint, RunRecord } from '../typ
 import {
   calculateSplits,
   ElevationSmoother,
+  estimateRollingSpeedMs,
   GpsKalmanFilter,
   haversineDistanceM,
   bearingDeg,
+  speedMsToPaceSecPerKm,
   totalTrackDistanceM,
 } from '../lib/gps-filter';
 import { generateSimulatedTrack, LIVE_SIM_TEMPLATES } from '../lib/simulator';
@@ -56,6 +58,7 @@ export interface TrackerState {
   rawDistanceM: number;
   eleGainM: number;
   eleLossM: number;
+  currentSpeedMs: number;
   currentPaceSecPerKm: number;
   avgPaceSecPerKm: number;
   rawTrack: GpsPoint[];
@@ -83,6 +86,7 @@ const EMPTY_STATE: TrackerState = {
   rawDistanceM: 0,
   eleGainM: 0,
   eleLossM: 0,
+  currentSpeedMs: 0,
   currentPaceSecPerKm: 0,
   avgPaceSecPerKm: 0,
   rawTrack: [],
@@ -249,7 +253,6 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
         rawTrackRef.current.push(tagged);
         setState((prev) => ({
           ...prev,
-          currentPosition: tagged,
           gpsStatus: classifyAccuracy(acc),
           rejectedOutliers: rejectedRef.current,
           rawTrack: [...rawTrackRef.current],
@@ -312,6 +315,8 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
           ...prev,
           gpsStatus: classifyAccuracy(acc),
           isAutoPaused: isSlow,
+          currentSpeedMs: isSlow ? 0 : prev.currentSpeedMs,
+          currentPaceSecPerKm: isSlow ? 0 : prev.currentPaceSecPerKm,
           stationaryFiltered: stationaryRef.current,
           rawTrack: [...rawTrackRef.current],
         }));
@@ -337,19 +342,23 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
     const distM = totalTrackDistanceM(filteredTrackRef.current);
     const rawDistM = totalTrackDistanceM(rawTrackRef.current);
 
-    // Rolling pace over last ~8 points
-    let curPace = 0;
-    if (filteredTrackRef.current.length >= 2) {
-      const slice = filteredTrackRef.current.slice(-8);
-      const segD = totalTrackDistanceM(slice);
-      const segT = (slice[slice.length - 1].time - slice[0].time) / 1000;
-      if (segD > 8 && segT > 0) curPace = segT / (segD / 1000);
-    }
-    const avgPace = distM > 20 ? movingSRef.current / (distM / 1000) : curPace;
+    // Robust median-smoothed speed fused with Kalman/Doppler speed
+    const curSpeedMs = isSlow ? 0 : estimateRollingSpeedMs(filteredTrackRef.current, 6);
+    const curPace = isSlow ? 0 : speedMsToPaceSecPerKm(curSpeedMs);
+    const movingTimeS = isSimulatingRef.current
+      ? Math.max(
+          1,
+          (filteredTrackRef.current[filteredTrackRef.current.length - 1].time -
+            filteredTrackRef.current[0].time) /
+            1000
+        )
+      : movingSRef.current;
+    const avgPace = distM >= 25 && movingTimeS > 0 ? movingTimeS / (distM / 1000) : 0;
 
     setState((prev) => ({
       ...prev,
       currentPosition: accepted,
+      rawAccuracyM: Number(acc.toFixed(1)),
       gpsStatus: classifyAccuracy(acc),
       gpsError: null,
       isAutoPaused: isSlow,
@@ -357,6 +366,7 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
       rawDistanceM: rawDistM,
       eleGainM: Math.round(eleRef.current.gainM),
       eleLossM: Math.round(eleRef.current.lossM),
+      currentSpeedMs: Number(curSpeedMs.toFixed(2)),
       currentPaceSecPerKm: curPace,
       avgPaceSecPerKm: avgPace,
       rawTrack: [...rawTrackRef.current],
@@ -527,28 +537,39 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
     };
   }, [startLiveWatch]);
 
-  // Moving/elapsed timer
+  // Moving/elapsed timer (only increments wall clock for live GPS runs; simulation syncs its own clock!)
   useEffect(() => {
     if (state.status !== 'recording' && state.status !== 'paused') return;
+    if (state.isSimulating) return;
     const timer = window.setInterval(() => {
       elapsedSRef.current += 1;
       if (state.status === 'recording' && !isAutoPausedRef.current) {
         movingSRef.current += 1;
       }
+      const decayedSpeed =
+        state.status === 'recording' && !isAutoPausedRef.current
+          ? estimateRollingSpeedMs(filteredTrackRef.current, 6, Date.now(), 8)
+          : 0;
+      const decayedPace = speedMsToPaceSecPerKm(decayedSpeed);
+
       setState((prev) => {
-        const avgPace = prev.distanceM > 20 ? movingSRef.current / (prev.distanceM / 1000) : prev.avgPaceSecPerKm;
+        const avgPace = prev.distanceM >= 25 && movingSRef.current > 0
+          ? movingSRef.current / (prev.distanceM / 1000)
+          : 0;
         return {
           ...prev,
           elapsedS: elapsedSRef.current,
           movingS: movingSRef.current,
+          currentSpeedMs: Number(decayedSpeed.toFixed(2)),
+          currentPaceSecPerKm: decayedPace,
           avgPaceSecPerKm: avgPace,
         };
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [state.status]);
+  }, [state.status, state.isSimulating]);
 
-  // Simulation loop when active
+  // Simulation loop when active — advances simulated clock identically to emitted point timestamps
   useEffect(() => {
     if (!state.isSimulating || state.status !== 'recording') {
       if (simTimerRef.current !== null) {
@@ -562,18 +583,28 @@ export function useTracker(filterConfig: FilterConfig, countdownEnabled: boolean
       const pts = simPointsRef.current;
       const idx = simIdxRef.current;
       if (idx >= pts.length) {
-        simIdxRef.current = 0; // loop smoothly
+        simIdxRef.current = 0;
         return;
       }
       const p = pts[idx];
       simIdxRef.current++;
-      // Emit with fresh wall timestamp scaled realistically so pace reads right (~4:45/km)
+      // Keep simulated elapsed/moving time strictly aligned with the simulated GPS timestamp delta
+      const simSec = idx === 0 ? 0 : Math.round((p.time - pts[0].time) / 1000);
+      elapsedSRef.current = simSec;
+      movingSRef.current = simSec;
+
       ingestPoint({
         ...p,
         time: startTimeRef.current
-          ? startTimeRef.current + idx * 4500
-          : Date.now(),
+          ? startTimeRef.current + simSec * 1000
+          : p.time,
       });
+
+      setState((prev) => ({
+        ...prev,
+        elapsedS: simSec,
+        movingS: simSec,
+      }));
     }, 450);
 
     return () => {

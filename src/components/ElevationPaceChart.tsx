@@ -31,12 +31,16 @@ export function ElevationPaceChart({
 
     const paces: number[] = [];
     for (let i = 0; i < track.length; i++) {
-      const a = track[Math.max(0, i - 3)];
-      const b = track[Math.min(track.length - 1, i + 3)];
-      const d = haversineDistanceM(a, b);
-      const dt = Math.max(0.5, (b.time - a.time) / 1000);
-      const p = d > 4 ? dt / (d / 1000) : 320;
-      paces.push(Math.max(180, Math.min(600, p)));
+      // Sum actual arc-length along window instead of straight-line chord distance
+      const lo = Math.max(0, i - 3);
+      const hi = Math.min(track.length - 1, i + 3);
+      let arcD = 0;
+      for (let j = lo + 1; j <= hi; j++) {
+        arcD += haversineDistanceM(track[j - 1], track[j]);
+      }
+      const dt = Math.max(0.5, (track[hi].time - track[lo].time) / 1000);
+      const p = arcD > 4 ? dt / (arcD / 1000) : 320;
+      paces.push(Math.max(150, Math.min(720, p)));
     }
     const minPace = Math.min(...paces);
     const maxPace = Math.max(...paces);

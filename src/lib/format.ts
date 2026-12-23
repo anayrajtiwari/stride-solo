@@ -38,6 +38,16 @@ export function formatDuration(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+export function formatSpeed(speedMs: number, units: UnitSystem = 'metric'): string {
+  if (!Number.isFinite(speedMs) || speedMs < 0.15) return '0.0';
+  const scaled = units === 'imperial' ? speedMs * 2.23693629 : speedMs * 3.6;
+  return Math.min(60, scaled).toFixed(1);
+}
+
+export function speedUnitLabel(units: UnitSystem): string {
+  return units === 'imperial' ? 'mph' : 'km/h';
+}
+
 export function formatPace(secPerKm: number, units: UnitSystem = 'metric'): string {
   if (!Number.isFinite(secPerKm) || secPerKm <= 0 || secPerKm > 3600) return '--:--';
   const scaled = units === 'imperial' ? secPerKm / KM_TO_MI : secPerKm;

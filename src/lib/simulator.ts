@@ -67,13 +67,18 @@ export function generateSimulatedTrack(
     }
 
     const eleNoise = (rand() - 0.5) * 4.4;
+    const prevTrue = pts[pts.length - 1];
+    const stepLat = (trueLat - (prevTrue?.lat ?? trueLat)) * 111320;
+    const stepLon = (trueLon - (prevTrue?.lon ?? trueLon)) * 111320 * cosLat;
+    const trueSpeedMs = i === 0 ? 3.2 : Math.max(2.0, Math.min(5.5, Math.hypot(stepLat, stepLon) / template.paceSecPerPoint));
+
     pts.push({
       lat: trueLat + latErrM / 111320,
       lon: trueLon + lonErrM / (111320 * cosLat),
       ele: Number((trueEle + eleNoise).toFixed(1)),
       time: startTimeMs + Math.round(i * template.paceSecPerPoint * 1000),
       accuracy: Number(accuracy.toFixed(1)),
-      speed: Number((3.1 + Math.sin(t * 4) * 0.45).toFixed(2)),
+      speed: Number(trueSpeedMs.toFixed(2)),
     });
   }
 

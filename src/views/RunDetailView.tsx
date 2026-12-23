@@ -27,10 +27,12 @@ import {
   formatDuration,
   formatElevation,
   formatPace,
+  formatSpeed,
   paceUnitLabel,
+  speedUnitLabel,
 } from '../lib/format';
 import { downloadTextFile, exportRunToGeoJson, exportRunToGpx } from '../lib/gpx';
-import { haversineDistanceM } from '../lib/gps-filter';
+import { estimateRollingSpeedMs, speedMsToPaceSecPerKm } from '../lib/gps-filter';
 
 interface RunDetailViewProps {
   run: RunRecord;
@@ -112,16 +114,16 @@ export function RunDetailView({
     setFitTrigger((n) => n + 1);
   };
 
-  // Live telemetry at replay cursor
+  // Live telemetry at replay cursor — uses true path arc-length & trimmed median speed
+  let liveSpeedMs = run.durationS > 0 ? run.distanceM / run.durationS : 0;
   let livePace = run.avgPaceSecPerKm;
   let liveEle = run.filteredTrack[0]?.ele ?? 0;
   if (replayIndex !== null && run.filteredTrack[replayIndex]) {
     liveEle = run.filteredTrack[replayIndex].ele;
-    const a = run.filteredTrack[Math.max(0, replayIndex - 3)];
-    const b = run.filteredTrack[Math.min(trackLen - 1, replayIndex + 3)];
-    const d = haversineDistanceM(a, b);
-    const dt = Math.max(0.5, (b.time - a.time) / 1000);
-    if (d > 4) livePace = dt / (d / 1000);
+    const windowSlice = run.filteredTrack.slice(Math.max(0, replayIndex - 4), Math.min(trackLen, replayIndex + 2));
+    liveSpeedMs = estimateRollingSpeedMs(windowSlice, 6);
+    const p = speedMsToPaceSecPerKm(liveSpeedMs);
+    if (p > 0) livePace = p;
   }
 
   const fastestSplitPace = run.splits.reduce(
@@ -215,6 +217,14 @@ export function RunDetailView({
               <div className="text-[8px] font-mono-num uppercase tracking-widest text-[var(--muted-foreground)]">PACE</div>
               <div className="font-display text-2xl font-black text-[var(--primary)] leading-none">
                 {formatPace(livePace, settings.units)}
+              </div>
+            </div>
+            <div className="h-6 w-px bg-[var(--border-strong)]" />
+            <div>
+              <div className="text-[8px] font-mono-num uppercase tracking-widest text-[var(--muted-foreground)]">SPEED</div>
+              <div className="font-display text-2xl font-black text-[var(--foreground)] leading-none">
+                {formatSpeed(liveSpeedMs, settings.units)}
+                <span className="text-[9px] font-mono-num ml-0.5">{speedUnitLabel(settings.units)}</span>
               </div>
             </div>
             <div className="h-6 w-px bg-[var(--border-strong)]" />

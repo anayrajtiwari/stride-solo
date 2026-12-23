@@ -29,7 +29,9 @@ import {
   formatDuration,
   formatElevation,
   formatPace,
+  formatSpeed,
   paceUnitLabel,
+  speedUnitLabel,
 } from '../lib/format';
 import { MAP_LAYERS } from '../lib/maps';
 
@@ -389,9 +391,12 @@ export function RecordView({
               </div>
 
               <div className="flex items-center justify-between text-[10px] font-mono-num py-2.5 text-[var(--muted-foreground)]">
+                <span className="text-[var(--foreground)] font-bold">
+                  {formatSpeed(tracker.currentSpeedMs, settings.units)} {speedUnitLabel(settings.units).toUpperCase()}
+                </span>
                 <span>AVG {formatPace(tracker.avgPaceSecPerKm, settings.units)}{paceUnitLabel(settings.units)}</span>
                 <span className="text-[var(--emerald)]">
-                  +{formatElevation(tracker.eleGainM, settings.units)}{elevationUnitLabel(settings.units)} GAIN
+                  +{formatElevation(tracker.eleGainM, settings.units)}{elevationUnitLabel(settings.units)}
                 </span>
                 <span>{tracker.laps.length} LAPS</span>
               </div>

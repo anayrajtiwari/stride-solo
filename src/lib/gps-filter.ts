@@ -208,9 +208,14 @@ export class GpsKalmanFilter {
     const newY = predY + k * residY;
 
     // Blend estimated velocity with instantaneous filtered displacement
+    // AND fuse hardware Doppler GPS speed (`point.speed`) when reported by the device!
     const instVx = (newX - this.x) / dt;
     const instVy = (newY - this.y) / dt;
-    const velAlpha = Math.min(0.65, k * 0.75 + 0.15);
+    const instSpeed = Math.hypot(instVx, instVy);
+
+    // Dampen noisy displacement velocity when GPS accuracy is weak
+    const accTrust = Math.max(0.25, Math.min(1, 10 / accuracy));
+    const velAlpha = Math.min(0.65, (k * 0.7 + 0.12) * accTrust);
     this.vx = this.vx * (1 - velAlpha) + instVx * velAlpha;
     this.vy = this.vy * (1 - velAlpha) + instVy * velAlpha;
 
@@ -220,7 +225,34 @@ export class GpsKalmanFilter {
     this.varianceVel = Math.max(0.5, Math.min(25, (1 - k * 0.3) * this.varianceVel));
 
     const [lat, lon] = this.toLatLon(this.x, this.y);
-    const speed = Math.hypot(this.vx, this.vy);
+    let speed = Math.hypot(this.vx, this.vy);
+
+    // Fuse Doppler speed from GNSS hardware if valid and physically plausible (< 14 m/s = 50 km/h)
+    if (
+      typeof point.speed === 'number' &&
+      Number.isFinite(point.speed) &&
+      point.speed >= 0 &&
+      point.speed < 14
+    ) {
+      // Hardware Doppler speed is far less sensitive to positional multipath jitter
+      const dopplerWeight = accuracy <= 15 ? 0.68 : 0.55;
+      speed = speed * (1 - dopplerWeight) + point.speed * dopplerWeight;
+      // Scale velocity vector toward Doppler speed while keeping direction
+      if (speed > 0.2 && instSpeed > 0.2) {
+        const dirScale = speed / Math.max(0.2, Math.hypot(this.vx, this.vy));
+        this.vx *= dirScale * 0.5 + 0.5;
+        this.vy *= dirScale * 0.5 + 0.5;
+      } else if (point.speed < 0.3) {
+        this.vx *= 0.25;
+        this.vy *= 0.25;
+      }
+    }
+
+    // Reject impossible micro-spike speeds above 12.5 m/s (~45 km/h)
+    speed = Math.max(0, Math.min(12.5, speed));
+    // Clamp near-zero drift to 0 so stationary users cleanly read 0.0 km/h
+    if (speed < 0.35) speed = 0;
+
     return { lat, lon, speed };
   }
 }
@@ -298,6 +330,63 @@ export function totalTrackDistanceM(points: GpsPoint[]): number {
     dist += haversineDistanceM(points[i - 1], points[i]);
   }
   return dist;
+}
+
+/**
+ * Robust rolling running speed estimator (m/s) using median segment rejection
+ * fused with per-point Kalman/Doppler speeds. Returns 0 if stale (> maxAgeSec).
+ */
+export function estimateRollingSpeedMs(
+  track: GpsPoint[],
+  windowSize = 6,
+  referenceTimeMs?: number,
+  maxAgeSec = 10
+): number {
+  if (track.length === 0) return 0;
+  const last = track[track.length - 1];
+  if (referenceTimeMs !== undefined && (referenceTimeMs - last.time) / 1000 > maxAgeSec) {
+    return 0;
+  }
+  if (track.length < 2) {
+    const s = last.speed ?? 0;
+    return s >= 0.35 && s < 12.5 ? s : 0;
+  }
+
+  const slice = track.slice(-Math.max(2, windowSize));
+  const candidates: number[] = [];
+
+  for (let i = 1; i < slice.length; i++) {
+    const a = slice[i - 1];
+    const b = slice[i];
+    const dt = (b.time - a.time) / 1000;
+    if (dt < 0.25) continue;
+    const d = haversineDistanceM(a, b);
+    const segSpeed = d / dt;
+    // Drop wild position spikes above 12 m/s
+    if (segSpeed <= 12.0) {
+      candidates.push(segSpeed);
+    }
+    if (typeof b.speed === 'number' && Number.isFinite(b.speed) && b.speed >= 0 && b.speed <= 12.0) {
+      candidates.push(b.speed);
+    }
+  }
+
+  if (candidates.length === 0) return 0;
+  candidates.sort((x, y) => x - y);
+  // Trimmed median blend ignores single-point GPS spikes completely
+  const mid = Math.floor(candidates.length / 2);
+  const median =
+    candidates.length % 2 === 0
+      ? (candidates[mid - 1] + candidates[mid]) / 2
+      : candidates[mid];
+  return median < 0.35 ? 0 : median;
+}
+
+export function speedMsToPaceSecPerKm(speedMs: number): number {
+  if (!Number.isFinite(speedMs) || speedMs < 0.45) return 0; // slower than ~37:00/km -> stationary
+  const pace = 1000 / speedMs;
+  if (pace < 100 || pace > 2400) return 0;
+  return pace;
 }
 
 export interface PipelineOutput {
