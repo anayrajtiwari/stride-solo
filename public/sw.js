@@ -1,7 +1,8 @@
-const CACHE_NAME = 'stride-solo-v18';
+const CACHE_NAME = 'stride-solo-v19';
 const APP_SHELL = ['/', '/index.html', '/manifest.json', '/icon.svg', '/offline-tiles/index.json'];
 
 self.addEventListener('install', (event) => {
+  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => {})
   );

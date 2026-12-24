@@ -312,10 +312,11 @@ export function drawStoryTemplate(
     ctx.fillStyle = '#f4f4f2';
     ctx.font = '700 98px "Space Grotesk", Inter, sans-serif';
     ctx.fillText(`${distStr}`, px + 266, py + 188);
+    const cornerDistW = ctx.measureText(distStr).width;
 
     ctx.fillStyle = 'rgba(244,244,242,0.6)';
     ctx.font = '500 26px Inter, sans-serif';
-    ctx.fillText(distUnit, px + 266 + ctx.measureText(distStr).width + 12, py + 188);
+    ctx.fillText(distUnit, px + 266 + cornerDistW + 12, py + 188);
 
     ctx.fillStyle = 'rgba(255,255,255,0.1)';
     ctx.fillRect(px + 40, py + 252, pw - 80, 1.5);
@@ -372,9 +373,10 @@ export function drawStoryTemplate(
     ctx.fillStyle = '#111214';
     ctx.font = '700 186px "Space Grotesk", Inter, sans-serif';
     ctx.fillText(distStr, 96, 1386);
+    const sandDistW = ctx.measureText(distStr).width;
     ctx.fillStyle = '#686661';
     ctx.font = '500 44px Inter, sans-serif';
-    ctx.fillText(distUnit, 96 + ctx.measureText(distStr).width + 20, 1386);
+    ctx.fillText(distUnit, 96 + sandDistW + 20, 1386);
 
     [
       { lbl: secondaryLbl, val: secondaryVal },
@@ -417,8 +419,9 @@ export function drawStoryTemplate(
     ctx.fillStyle = '#ffffff';
     ctx.font = '700 212px "Space Grotesk", Inter, sans-serif';
     ctx.fillText(distStr, 96, 1396);
+    const splitDistW = ctx.measureText(distStr).width;
     ctx.font = '500 48px Inter, sans-serif';
-    ctx.fillText(distUnit, 96 + ctx.measureText(distStr).width + 20, 1396);
+    ctx.fillText(distUnit, 96 + splitDistW + 20, 1396);
 
     ctx.fillStyle = 'rgba(255,255,255,0.28)';
     ctx.fillRect(96, 1468, w - 192, 2);
@@ -489,9 +492,10 @@ export function drawStoryTemplate(
   ctx.fillStyle = '#f4f4f2';
   ctx.font = '700 188px "Space Grotesk", Inter, sans-serif';
   ctx.fillText(distStr, 96, 1384);
+  const obsDistW = ctx.measureText(distStr).width;
   ctx.fillStyle = '#8b919d';
   ctx.font = '500 44px Inter, sans-serif';
-  ctx.fillText(distUnit, 96 + ctx.measureText(distStr).width + 18, 1384);
+  ctx.fillText(distUnit, 96 + obsDistW + 18, 1384);
 
   [
     { lbl: secondaryLbl, val: secondaryVal },
@@ -659,9 +663,10 @@ export async function exportReplayVideo(
     ctx.font = '700 116px "Space Grotesk", Inter, sans-serif';
     const dStr = formatDistance(curDist, units);
     ctx.fillText(dStr, 64, 964);
+    const dWidth = ctx.measureText(dStr).width;
     ctx.fillStyle = '#8b919d';
     ctx.font = '500 28px Inter, sans-serif';
-    ctx.fillText(distanceUnitLabel(units), 64 + ctx.measureText(dStr).width + 14, 964);
+    ctx.fillText(distanceUnitLabel(units), 64 + dWidth + 14, 964);
 
     [
       { lbl: isRide ? `Avg ${speedUnitLabel(units)}` : `Pace ${paceUnitLabel(units)}`, val: isRide ? formatSpeed(curSpeedMs, units) : formatPace(curPace, units) },
