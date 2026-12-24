@@ -2,23 +2,6 @@
   "generatedAt": "2026-12-23T11:53:44.120Z",
   "regions": [
     {
-      "id": "bundled_central_park",
-      "name": "Central Park · Offline Starter",
-      "layerId": "dark",
-      "layerLabel": "Carbon",
-      "bounds": [
-        -73.988,
-        40.761,
-        -73.954,
-        40.786
-      ],
-      "minZoom": 12,
-      "maxZoom": 14,
-      "tileCount": 15,
-      "sizeBytes": 37695,
-      "createdAt": 1798026831098
-    },
-    {
       "id": "bundled_marin_topo",
       "name": "Marin Headlands · OpenTopo",
       "layerId": "topo",
@@ -34,41 +17,9 @@
       "tileCount": 14,
       "sizeBytes": 301179,
       "createdAt": 1798026841339
-    },
-    {
-      "id": "bundled_cubbon_carbon",
-      "name": "Cubbon Park · Offline Starter",
-      "layerId": "dark",
-      "layerLabel": "Carbon",
-      "bounds": [
-        77.579,
-        12.966,
-        77.607,
-        12.987
-      ],
-      "minZoom": 12,
-      "maxZoom": 14,
-      "tileCount": 8,
-      "sizeBytes": 20104,
-      "createdAt": 1798026842257
     }
   ],
   "tiles": {
-    "https://a.basemaps.cartocdn.com/dark_all/12/1206/1538.png": "/offline-tiles/dark/12/1206/1538.png",
-    "https://a.basemaps.cartocdn.com/dark_all/12/1206/1539.png": "/offline-tiles/dark/12/1206/1539.png",
-    "https://a.basemaps.cartocdn.com/dark_all/13/2412/3077.png": "/offline-tiles/dark/13/2412/3077.png",
-    "https://a.basemaps.cartocdn.com/dark_all/13/2412/3078.png": "/offline-tiles/dark/13/2412/3078.png",
-    "https://a.basemaps.cartocdn.com/dark_all/13/2413/3077.png": "/offline-tiles/dark/13/2413/3077.png",
-    "https://a.basemaps.cartocdn.com/dark_all/13/2413/3078.png": "/offline-tiles/dark/13/2413/3078.png",
-    "https://a.basemaps.cartocdn.com/dark_all/14/4824/6155.png": "/offline-tiles/dark/14/4824/6155.png",
-    "https://a.basemaps.cartocdn.com/dark_all/14/4824/6156.png": "/offline-tiles/dark/14/4824/6156.png",
-    "https://a.basemaps.cartocdn.com/dark_all/14/4824/6157.png": "/offline-tiles/dark/14/4824/6157.png",
-    "https://a.basemaps.cartocdn.com/dark_all/14/4825/6155.png": "/offline-tiles/dark/14/4825/6155.png",
-    "https://a.basemaps.cartocdn.com/dark_all/14/4825/6156.png": "/offline-tiles/dark/14/4825/6156.png",
-    "https://a.basemaps.cartocdn.com/dark_all/14/4825/6157.png": "/offline-tiles/dark/14/4825/6157.png",
-    "https://a.basemaps.cartocdn.com/dark_all/14/4826/6155.png": "/offline-tiles/dark/14/4826/6155.png",
-    "https://a.basemaps.cartocdn.com/dark_all/14/4826/6156.png": "/offline-tiles/dark/14/4826/6156.png",
-    "https://a.basemaps.cartocdn.com/dark_all/14/4826/6157.png": "/offline-tiles/dark/14/4826/6157.png",
     "https://a.tile.opentopomap.org/12/654/1582.png": "/offline-tiles/topo/12/654/1582.png",
     "https://a.tile.opentopomap.org/13/1308/3164.png": "/offline-tiles/topo/13/1308/3164.png",
     "https://a.tile.opentopomap.org/13/1308/3165.png": "/offline-tiles/topo/13/1308/3165.png",
@@ -82,14 +33,6 @@
     "https://a.tile.opentopomap.org/14/2617/6330.png": "/offline-tiles/topo/14/2617/6330.png",
     "https://a.tile.opentopomap.org/14/2618/6328.png": "/offline-tiles/topo/14/2618/6328.png",
     "https://a.tile.opentopomap.org/14/2618/6329.png": "/offline-tiles/topo/14/2618/6329.png",
-    "https://a.tile.opentopomap.org/14/2618/6330.png": "/offline-tiles/topo/14/2618/6330.png",
-    "https://a.basemaps.cartocdn.com/dark_all/12/2930/1898.png": "/offline-tiles/dark/12/2930/1898.png",
-    "https://a.basemaps.cartocdn.com/dark_all/12/2930/1899.png": "/offline-tiles/dark/12/2930/1899.png",
-    "https://a.basemaps.cartocdn.com/dark_all/13/5861/3797.png": "/offline-tiles/dark/13/5861/3797.png",
-    "https://a.basemaps.cartocdn.com/dark_all/13/5861/3798.png": "/offline-tiles/dark/13/5861/3798.png",
-    "https://a.basemaps.cartocdn.com/dark_all/14/11722/7595.png": "/offline-tiles/dark/14/11722/7595.png",
-    "https://a.basemaps.cartocdn.com/dark_all/14/11722/7596.png": "/offline-tiles/dark/14/11722/7596.png",
-    "https://a.basemaps.cartocdn.com/dark_all/14/11723/7595.png": "/offline-tiles/dark/14/11723/7595.png",
-    "https://a.basemaps.cartocdn.com/dark_all/14/11723/7596.png": "/offline-tiles/dark/14/11723/7596.png"
+    "https://a.tile.opentopomap.org/14/2618/6330.png": "/offline-tiles/topo/14/2618/6330.png"
   }
 }

@@ -11,32 +11,12 @@ function latToTileY(lat, z) {
 
 const PACKS = [
   {
-    id: 'bundled_central_park',
-    name: 'Central Park · Offline Starter',
-    layerId: 'dark',
-    layerLabel: 'Carbon',
-    urlTemplate: 'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-    bounds: [-73.988, 40.761, -73.954, 40.786],
-    minZoom: 12,
-    maxZoom: 14,
-  },
-  {
     id: 'bundled_marin_topo',
     name: 'Marin Headlands · OpenTopo',
     layerId: 'topo',
     layerLabel: 'Topo',
     urlTemplate: 'https://a.tile.opentopomap.org/{z}/{x}/{y}.png',
     bounds: [-122.515, 37.816, -122.475, 37.844],
-    minZoom: 12,
-    maxZoom: 14,
-  },
-  {
-    id: 'bundled_cubbon_carbon',
-    name: 'Cubbon Park · Offline Starter',
-    layerId: 'dark',
-    layerLabel: 'Carbon',
-    urlTemplate: 'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-    bounds: [77.579, 12.966, 77.607, 12.987],
     minZoom: 12,
     maxZoom: 14,
   },

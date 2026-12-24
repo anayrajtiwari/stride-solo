@@ -1,16 +1,13 @@
 export type NavTab = 'record' | 'runs' | 'stats' | 'settings';
 
 export type MapLayerId =
-  | 'dark'
-  | 'ofm-liberty'
-  | 'ofm-bright'
-  | 'ofm-positron'
+  | 'cycling'
+  | 'topo'
   | 'street'
   | 'satellite'
-  | 'hybrid'
-  | 'topo'
-  | 'cycling'
-  | 'light';
+  | 'ofm-liberty'
+  | 'ofm-bright'
+  | 'ofm-positron';
 
 export type GpsPreset = 'balanced' | 'strict' | 'trail' | 'raw';
 

@@ -151,7 +151,7 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
           </h1>
 
           <p className="text-[15px] sm:text-[20px] text-[#4e535e] leading-[1.55] mt-4 sm:mt-6 max-w-2xl font-normal">
-            A private GPS tracker for runners and cyclists. Smooths signal drift in real time, caches 10 open maps offline, plots VIBGYOR routes, and exports 9:16 Reels directly on your phone.
+            A private GPS tracker for runners and cyclists. Smooths signal drift in real time, caches 7 open maps offline, plots VIBGYOR routes, and exports 9:16 Reels directly on your phone.
           </p>
 
           {/* Signature Black Pill CTA */}

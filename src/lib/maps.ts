@@ -23,27 +23,28 @@ export interface MapLayerMeta {
  */
 export const MAP_LAYERS: MapLayerMeta[] = [
   {
-    id: 'dark',
-    name: 'Dark',
-    shortName: 'Dark',
-    description: 'High-contrast dark map',
+    id: 'cycling',
+    name: 'Trails',
+    shortName: 'Trails',
+    description: 'CyclOSM paths & bike routes',
     category: 'open-source',
     badge: 'Offline',
     offlineCapable: true,
-    previewGradient: 'linear-gradient(135deg, #0b0d12 0%, #1d222c 100%)',
-    isDark: true,
-    downloadTemplate: 'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
+    previewGradient: 'linear-gradient(135deg, #bfdbfe 0%, #fed7aa 100%)',
+    isDark: false,
+    downloadTemplate: 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png',
   },
   {
-    id: 'ofm-liberty',
-    name: 'Liberty',
-    shortName: 'Liberty',
-    description: 'OpenFreeMap vector streets & parks',
-    category: 'vector',
-    badge: 'Vector',
-    offlineCapable: false,
-    previewGradient: 'linear-gradient(135deg, #dbeafe 0%, #bbf7d0 100%)',
+    id: 'topo',
+    name: 'Topo',
+    shortName: 'Topo',
+    description: 'OpenTopoMap contours & peaks',
+    category: 'open-source',
+    badge: 'Offline',
+    offlineCapable: true,
+    previewGradient: 'linear-gradient(135deg, #d1fae5 0%, #fde68a 100%)',
     isDark: false,
+    downloadTemplate: 'https://a.tile.opentopomap.org/{z}/{x}/{y}.png',
   },
   {
     id: 'street',
@@ -70,39 +71,15 @@ export const MAP_LAYERS: MapLayerMeta[] = [
     downloadTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
   },
   {
-    id: 'hybrid',
-    name: 'Hybrid',
-    shortName: 'Hybrid',
-    description: 'Satellite with street labels',
-    category: 'satellite',
-    offlineCapable: true,
-    previewGradient: 'linear-gradient(135deg, #14532d 0%, #18181b 100%)',
-    isDark: true,
-    downloadTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-  },
-  {
-    id: 'topo',
-    name: 'Topo',
-    shortName: 'Topo',
-    description: 'OpenTopoMap contours & peaks',
-    category: 'open-source',
-    badge: 'Offline',
-    offlineCapable: true,
-    previewGradient: 'linear-gradient(135deg, #d1fae5 0%, #fde68a 100%)',
+    id: 'ofm-liberty',
+    name: 'Liberty',
+    shortName: 'Liberty',
+    description: 'OpenFreeMap vector streets & parks',
+    category: 'vector',
+    badge: 'Vector',
+    offlineCapable: false,
+    previewGradient: 'linear-gradient(135deg, #dbeafe 0%, #bbf7d0 100%)',
     isDark: false,
-    downloadTemplate: 'https://a.tile.opentopomap.org/{z}/{x}/{y}.png',
-  },
-  {
-    id: 'cycling',
-    name: 'Trails',
-    shortName: 'Trails',
-    description: 'CyclOSM paths & bike routes',
-    category: 'open-source',
-    badge: 'Offline',
-    offlineCapable: true,
-    previewGradient: 'linear-gradient(135deg, #bfdbfe 0%, #fed7aa 100%)',
-    isDark: false,
-    downloadTemplate: 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png',
   },
   {
     id: 'ofm-bright',
@@ -126,23 +103,11 @@ export const MAP_LAYERS: MapLayerMeta[] = [
     previewGradient: 'linear-gradient(135deg, #f4f4f5 0%, #d4d4d8 100%)',
     isDark: false,
   },
-  {
-    id: 'light',
-    name: 'Light',
-    shortName: 'Light',
-    description: 'Clean light map for sunlight',
-    category: 'open-source',
-    badge: 'Offline',
-    offlineCapable: true,
-    previewGradient: 'linear-gradient(135deg, #fafaf9 0%, #e7e5e4 100%)',
-    isDark: false,
-    downloadTemplate: 'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-  },
 ];
 
 export function normalizeLayerId(id: string | undefined): MapLayerId {
   if (MAP_LAYERS.some((l) => l.id === id)) return id as MapLayerId;
-  return 'dark';
+  return 'cycling';
 }
 
 export function getDownloadableTileUrl(layerId: MapLayerId, _customMap: CustomMapConfig): string | null {
@@ -177,17 +142,6 @@ export function buildMapStyle(
       layers.push({ id: 'osm', type: 'raster', source: 'osm' });
       break;
 
-    case 'light':
-      sources.cartoLight = {
-        type: 'raster',
-        tiles: [wrapOfflineUrl('https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png')],
-        tileSize: 256,
-        maxzoom: 20,
-        attribution: '© CARTO © OpenStreetMap',
-      };
-      layers.push({ id: 'carto-light', type: 'raster', source: 'cartoLight' });
-      break;
-
     case 'satellite':
       sources.esriSat = {
         type: 'raster',
@@ -203,31 +157,6 @@ export function buildMapStyle(
       layers.push({ id: 'esri-sat', type: 'raster', source: 'esriSat' });
       break;
 
-    case 'hybrid':
-      sources.esriSat = {
-        type: 'raster',
-        tiles: [
-          wrapOfflineUrl(
-            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-          ),
-        ],
-        tileSize: 256,
-        maxzoom: 19,
-        attribution: '© Esri World Imagery',
-      };
-      sources.labels = {
-        type: 'raster',
-        tiles: [wrapOfflineUrl('https://a.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}.png')],
-        tileSize: 256,
-        maxzoom: 20,
-        attribution: '© CARTO',
-      };
-      layers.push(
-        { id: 'esri-sat', type: 'raster', source: 'esriSat' },
-        { id: 'hybrid-labels', type: 'raster', source: 'labels', paint: { 'raster-opacity': 0.92 } }
-      );
-      break;
-
     case 'topo':
       sources.topo = {
         type: 'raster',
@@ -240,6 +169,7 @@ export function buildMapStyle(
       break;
 
     case 'cycling':
+    default:
       sources.cyclosm = {
         type: 'raster',
         tiles: [wrapOfflineUrl('https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png')],
@@ -248,18 +178,6 @@ export function buildMapStyle(
         attribution: '© CyclOSM © OpenStreetMap',
       };
       layers.push({ id: 'cyclosm', type: 'raster', source: 'cyclosm' });
-      break;
-
-    case 'dark':
-    default:
-      sources.cartoDark = {
-        type: 'raster',
-        tiles: [wrapOfflineUrl('https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png')],
-        tileSize: 256,
-        maxzoom: 20,
-        attribution: '© CARTO © OpenStreetMap',
-      };
-      layers.push({ id: 'carto-dark', type: 'raster', source: 'cartoDark' });
       break;
   }
 
