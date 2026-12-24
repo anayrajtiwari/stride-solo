@@ -11,7 +11,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   units: 'metric',
   theme: 'dark',
   defaultActivity: 'run',
-  defaultLayer: 'dark',
+  defaultLayer: 'cycling',
   terrain3dEnabled: false,
   trailsOverlay: false,
   offlineAutoCache: true,
@@ -92,10 +92,17 @@ export function loadSettings(): AppSettings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    // Ensure first open after Trails-default update switches to Trails unless user changes later
+    let layer = normalizeLayerId(parsed.defaultLayer);
+    if (!localStorage.getItem('stridesolo_trails_default_v1')) {
+      localStorage.setItem('stridesolo_trails_default_v1', '1');
+      layer = 'cycling';
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...parsed, defaultLayer: 'cycling' }));
+    }
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
-      defaultLayer: normalizeLayerId(parsed.defaultLayer),
+      defaultLayer: layer,
       gps: { ...DEFAULT_SETTINGS.gps, ...(parsed.gps ?? {}) },
       customMap: { ...DEFAULT_SETTINGS.customMap, ...(parsed.customMap ?? {}) },
     };

@@ -32,11 +32,22 @@ export interface GpsPoint {
   outlierReason?: 'accuracy' | 'speed' | 'accel' | 'stationary';
 }
 
+export interface RouteOption {
+  id: string;
+  coords: [number, number][]; // [lon, lat]
+  distanceM: number;
+  durationS: number;
+  color: string;
+  rankLabel: string;
+}
+
 export interface DestinationPin {
   lat: number;
   lon: number;
   name: string;
-  routeCoords?: [number, number][]; // [lon, lat] along foot paths from OSRM
+  routes?: RouteOption[];
+  selectedRouteId?: string;
+  routeCoords?: [number, number][]; // [lon, lat]
   routeDistanceM?: number;
   routeDurationS?: number;
 }

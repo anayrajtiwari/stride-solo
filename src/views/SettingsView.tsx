@@ -3,7 +3,6 @@ import {
   Database,
   Download,
   HardDrive,
-  Layers,
   Moon,
   RefreshCw,
   Sun,
@@ -231,48 +230,6 @@ export function SettingsView({
               Clear cache
             </button>
           </div>
-        </section>
-
-        {/* Custom map source */}
-        <section
-          className={`rounded-3xl bg-[var(--card)] border p-5 ${
-            focusSection === 'custom-map' ? 'border-[var(--primary)]' : 'border-[var(--border)]'
-          }`}
-        >
-          <div className="flex items-center gap-2 mb-1.5">
-            <Layers className="w-4 h-4 text-[var(--muted-foreground)]" />
-            <h2 className="text-sm font-semibold">Custom map provider</h2>
-          </div>
-          <p className="text-xs text-[var(--muted-foreground)] mb-3">
-            Optional XYZ tile URL or MapLibre style JSON (supports Mapbox, Thunderforest, or self-hosted servers).
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-2">
-            <input
-              type="text"
-              value={settings.customMap.url}
-              onChange={(e) => patch({ customMap: { ...settings.customMap, url: e.target.value } })}
-              placeholder="https://tile.server/{z}/{x}/{y}.png?key={key}"
-              className="sm:col-span-2 h-10 px-3 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] text-xs focus:outline-none"
-            />
-            <select
-              value={settings.customMap.mode}
-              onChange={(e) =>
-                patch({ customMap: { ...settings.customMap, mode: e.target.value as 'xyz' | 'style' } })
-              }
-              className="h-10 px-2.5 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] text-xs"
-            >
-              <option value="xyz">XYZ tiles</option>
-              <option value="style">Style JSON</option>
-            </select>
-          </div>
-          <input
-            type="password"
-            value={settings.customMap.apiKey}
-            onChange={(e) => patch({ customMap: { ...settings.customMap, apiKey: e.target.value } })}
-            placeholder="Optional API key"
-            className="w-full h-10 px-3 rounded-xl bg-[var(--card-elevated)] border border-[var(--border)] text-xs focus:outline-none"
-          />
         </section>
 
         {/* Data & Backup */}

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stride-solo-v11';
+const CACHE_NAME = 'stride-solo-v12';
 const APP_SHELL = ['/', '/index.html', '/manifest.json', '/icon.svg', '/offline-tiles/index.json'];
 
 self.addEventListener('install', (event) => {

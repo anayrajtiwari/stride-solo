@@ -11,11 +11,8 @@ import {
   Navigation,
   Pause,
   Play,
-  Radio,
   RefreshCw,
-  Satellite,
   Search,
-  Sparkles,
   Square,
   Trash2,
   WifiOff,
@@ -25,7 +22,7 @@ import { classifyFixSource } from '../lib/gps-filter';
 import type { DestinationPin } from '../types';
 import {
   destinationMetrics,
-  fetchFootRoute,
+  fetchMultiRoutes,
   reversePlaceName,
   searchPlaces,
   type PlaceSearchResult,
@@ -96,6 +93,7 @@ export function RecordView({
   const [destQuery, setDestQuery] = useState('');
   const [destResults, setDestResults] = useState<PlaceSearchResult[]>([]);
   const [searchingDest, setSearchingDest] = useState(false);
+  const [routingLoading, setRoutingLoading] = useState(false);
   const [followUser, setFollowUser] = useState(true);
   const [fitTrigger, setFitTrigger] = useState(0);
   const [recenterTrigger, setRecenterTrigger] = useState(0);
@@ -125,12 +123,14 @@ export function RecordView({
     : null;
 
   const isRide = activityType === 'ride';
+  const activeDestRoute =
+    destination?.routes?.find((r) => r.id === destination.selectedRouteId) ?? destination?.routes?.[0];
   const destStats =
     destination && tracker.currentPosition
       ? destinationMetrics(
           tracker.currentPosition,
           destination,
-          destination.routeDistanceM,
+          activeDestRoute?.distanceM ?? destination.routeDistanceM,
           tracker.currentSpeedMs,
           isRide
         )
@@ -147,21 +147,54 @@ export function RecordView({
       const neLat = Math.max(tracker.currentPosition.lat, lat);
       const swLon = Math.min(tracker.currentPosition.lon, lon);
       const neLon = Math.max(tracker.currentPosition.lon, lon);
-      setJumpToBounds([swLon - 0.004, swLat - 0.004, neLon + 0.004, neLat + 0.004]);
-      const route = await fetchFootRoute(tracker.currentPosition, { lat, lon }, isRide ? 'bike' : 'foot');
-      if (route) {
-        setDestination({
-          lat,
-          lon,
-          name,
-          routeCoords: route.coords,
-          routeDistanceM: route.distanceM,
-          routeDurationS: route.durationS,
-        });
+      setJumpToBounds([swLon - 0.005, swLat - 0.005, neLon + 0.005, neLat + 0.005]);
+      setRoutingLoading(true);
+      try {
+        const routes = await fetchMultiRoutes(tracker.currentPosition, { lat, lon }, isRide ? 'bike' : 'foot');
+        if (routes.length > 0) {
+          // Fit map cleanly around all discovered routes
+          const allBounds = routes.flatMap((r) => r.coords);
+          let minLon = tracker.currentPosition.lon, maxLon = tracker.currentPosition.lon;
+          let minLat = tracker.currentPosition.lat, maxLat = tracker.currentPosition.lat;
+          for (const [rlon, rlat] of allBounds) {
+            if (rlon < minLon) minLon = rlon;
+            if (rlon > maxLon) maxLon = rlon;
+            if (rlat < minLat) minLat = rlat;
+            if (rlat > maxLat) maxLat = rlat;
+          }
+          setJumpToBounds([minLon - 0.003, minLat - 0.003, maxLon + 0.003, maxLat + 0.003]);
+          setDestination({
+            lat,
+            lon,
+            name,
+            routes,
+            selectedRouteId: routes[0].id,
+            routeCoords: routes[0].coords,
+            routeDistanceM: routes[0].distanceM,
+            routeDurationS: routes[0].durationS,
+          });
+        }
+      } finally {
+        setRoutingLoading(false);
       }
     } else {
       setJumpToBounds([lon - 0.01, lat - 0.01, lon + 0.01, lat + 0.01]);
     }
+  };
+
+  const handleSelectDestRoute = (routeId: string) => {
+    setDestination((prev) => {
+      if (!prev?.routes) return prev;
+      const found = prev.routes.find((r) => r.id === routeId);
+      if (!found) return prev;
+      return {
+        ...prev,
+        selectedRouteId: found.id,
+        routeCoords: found.coords,
+        routeDistanceM: found.distanceM,
+        routeDurationS: found.durationS,
+      };
+    });
   };
 
   const handleSearchPlaces = async (e: React.FormEvent) => {
@@ -187,9 +220,7 @@ export function RecordView({
   };
 
   const handleOpenFinish = () => {
-    const hour = new Date().getHours();
-    const tod = hour < 11 ? 'Morning' : hour < 16 ? 'Midday' : hour < 20 ? 'Evening' : 'Night';
-    setRunTitle(`${tod} Solo ${isRide ? 'Ride' : 'Run'}`);
+    setRunTitle('');
     setSavePromptOpen(true);
   };
 
@@ -212,6 +243,7 @@ export function RecordView({
         jumpToBounds={jumpToBounds}
         onUserPan={() => setFollowUser(false)}
         onMapPickDestination={handleMapPickDestination}
+        onSelectDestinationRoute={handleSelectDestRoute}
         onBoundsChange={(b, z) => {
           setMapBounds(b);
           setMapZoom(z);
@@ -243,13 +275,11 @@ export function RecordView({
               }`}
             />
             <span className="tabular-nums text-[var(--foreground)]">
-              {tracker.isSimulating
-                ? 'Demo'
-                : tracker.currentPosition
+              {tracker.currentPosition
                 ? `±${Math.round(tracker.currentPosition.accuracy)} m`
                 : tracker.gpsStatus === 'error'
-                ? 'No signal'
-                : 'Locating…'}
+                ? 'GPS unavailable'
+                : 'Acquiring GPS…'}
             </span>
           </button>
 
@@ -522,37 +552,68 @@ export function RecordView({
 
       {/* Bottom Glass Cockpit */}
       <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-20 px-3 pb-[calc(86px+var(--safe-bottom))] md:pb-6 flex flex-col items-center gap-2">
-        {/* Live Destination Guidance Strip */}
+        {/* Live Destination Guidance + VIBGYOR Multi-Route Selector */}
         <AnimatePresence>
           {destination && (
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 10 }}
-              className="pointer-events-auto w-full max-w-lg rounded-2xl hud-glass border-[var(--volt)]/45 px-3.5 py-2.5 flex items-center gap-3"
+              className="pointer-events-auto w-full max-w-lg rounded-2xl hud-glass px-3.5 py-2.5 flex flex-col gap-2"
             >
-              <div className="w-8 h-8 rounded-xl bg-[var(--volt)]/20 flex items-center justify-center shrink-0">
-                <Navigation
-                  className="w-4 h-4 text-[var(--volt)]"
-                  style={destStats ? { transform: `rotate(${destStats.bearing}deg)` } : undefined}
-                />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-xs font-bold truncate">{destination.name}</div>
-                <div className="text-[10px] font-mono-num text-[var(--muted-foreground)]">
-                  {destStats
-                    ? `${formatDistance(destStats.distanceM, settings.units)} ${distanceUnitLabel(settings.units)} · ${destStats.compass} ${destStats.bearing}° · ~${destStats.etaMinutes} min`
-                    : 'Destination pinned · awaiting GPS'}
-                  {destination.routeCoords ? ' · Foot route' : ''}
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border border-white/15"
+                  style={{ backgroundColor: `${activeDestRoute?.color || '#8b5cf6'}25` }}
+                >
+                  <Navigation
+                    className="w-4 h-4"
+                    style={{
+                      color: activeDestRoute?.color || '#8b5cf6',
+                      transform: destStats ? `rotate(${destStats.bearing}deg)` : undefined,
+                    }}
+                  />
                 </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-xs font-semibold truncate">{destination.name}</div>
+                  <div className="text-[11px] text-[var(--muted-foreground)] tabular-nums">
+                    {routingLoading
+                      ? 'Finding routes…'
+                      : destStats
+                      ? `${formatDistance(destStats.distanceM, settings.units)} ${distanceUnitLabel(settings.units)} · ${destStats.compass} ${destStats.bearing}° · ~${destStats.etaMinutes} min`
+                      : 'Destination pinned'}
+                  </div>
+                </div>
+                <button
+                  onClick={() => setDestination(null)}
+                  className="p-1.5 rounded-lg hover:bg-white/10 text-[var(--muted-foreground)]"
+                  aria-label="Clear destination"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
-              <button
-                onClick={() => setDestination(null)}
-                className="p-1.5 rounded-lg hover:bg-white/10 text-[var(--muted-foreground)]"
-                aria-label="Clear destination"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+
+              {destination.routes && destination.routes.length > 0 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {destination.routes.map((r) => {
+                    const isSel = r.id === (destination.selectedRouteId || destination.routes![0].id);
+                    return (
+                      <button
+                        key={r.id}
+                        onClick={() => handleSelectDestRoute(r.id)}
+                        className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium tabular-nums flex items-center gap-1.5 border transition-all ${
+                          isSel
+                            ? 'bg-white/[0.12] border-white/40 text-[var(--foreground)]'
+                            : 'bg-white/[0.03] border-white/10 text-[var(--muted-foreground)] hover:bg-white/[0.07]'
+                        }`}
+                      >
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: r.color }} />
+                        <span>{formatDistance(r.distanceM, settings.units, 2)} {distanceUnitLabel(settings.units)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
@@ -675,30 +736,33 @@ export function RecordView({
                 </button>
               </div>
 
-              {/* Ask for location clearly when we don't have a live GPS lock yet */}
-              {!tracker.hasLiveFix && !tracker.isSimulating && (
-                <div className="rounded-2xl bg-[var(--emerald)]/10 border border-[var(--emerald)]/35 p-3 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-[10px] font-mono-num uppercase tracking-widest text-[var(--emerald)] font-bold">
-                      {tracker.permissionState === 'denied' ? 'Location Blocked' : 'Enable Live GPS'}
+              {/* Calm Acquiring GPS strip instead of nagging permission prompt every restart */}
+              {!tracker.hasLiveFix && (
+                tracker.permissionState === 'denied' ? (
+                  <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-amber-300">Location disabled</div>
+                      <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5 leading-snug">
+                        Allow location in phone or browser settings to track GPS.
+                      </p>
                     </div>
-                    <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5 leading-snug">
-                      {tracker.permissionState === 'denied'
-                        ? 'Allow location in browser/phone settings so the map jumps to you.'
-                        : 'Grant location access to center the map on your exact spot and auto-cache nearby tiles.'}
-                    </p>
+                    <button
+                      onClick={() => {
+                        setFollowUser(true);
+                        setRecenterTrigger((n) => n + 1);
+                        onRequestLocation(true);
+                      }}
+                      className="h-8 px-3 rounded-xl bg-amber-400 text-zinc-950 text-xs font-semibold shrink-0"
+                    >
+                      Allow
+                    </button>
                   </div>
-                  <button
-                    onClick={() => {
-                      setFollowUser(true);
-                      setRecenterTrigger((n) => n + 1);
-                      onRequestLocation();
-                    }}
-                    className="h-9 px-3.5 rounded-xl bg-[var(--emerald)] text-zinc-950 font-display text-sm font-black uppercase tracking-wider shrink-0 active:scale-95 transition-all"
-                  >
-                    Allow
-                  </button>
-                </div>
+                ) : (
+                  <div className="rounded-2xl bg-white/[0.04] border border-[var(--border)] px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-[var(--muted-foreground)]">
+                    <span className="w-2 h-2 rounded-full bg-[var(--primary)] animate-pulse shrink-0" />
+                    <span>Acquiring your GPS…</span>
+                  </div>
+                )
               )}
 
               <div className="flex items-center justify-between gap-2">
@@ -715,23 +779,13 @@ export function RecordView({
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => onStart(false)}
-                  className="flex-1 h-12 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(242,75,29,0.28)] active:scale-[0.98] transition-all"
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  Start {isRide ? 'ride' : 'run'}
-                </button>
-                <button
-                  onClick={() => onStart(true)}
-                  className="h-12 px-4 rounded-2xl bg-[var(--card-elevated)] hover:bg-white/10 border border-[var(--border)] text-xs font-medium flex items-center gap-1.5 active:scale-[0.98] transition-all"
-                  title="Preview with simulated route"
-                >
-                  <Radio className="w-3.5 h-3.5 text-[var(--muted-foreground)]" />
-                  Demo
-                </button>
-              </div>
+              <button
+                onClick={() => onStart(false)}
+                className="w-full h-12 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(242,75,29,0.28)] active:scale-[0.98] transition-all"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                Start {isRide ? 'ride' : 'run'}
+              </button>
             </div>
           )}
         </div>
@@ -764,14 +818,16 @@ export function RecordView({
                 {formatDuration(tracker.movingS)} · -{Math.round(driftRemovedM)}m drift
               </p>
 
-              <label className="block mt-4 mb-1.5 text-[10px] font-mono-num uppercase tracking-widest text-[var(--muted-foreground)]">
-                Title
+              <label className="block mt-4 mb-1.5 text-xs font-medium text-[var(--muted-foreground)]">
+                Activity name
               </label>
               <input
                 type="text"
                 value={runTitle}
                 onChange={(e) => setRunTitle(e.target.value)}
-                className="w-full h-10 px-3.5 rounded-xl bg-[var(--card-elevated)] border border-[var(--border-strong)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                placeholder="Name the activity"
+                autoFocus
+                className="w-full h-11 px-3.5 rounded-xl bg-[var(--card-elevated)] border border-[var(--border-strong)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
               />
 
               <div className="flex items-center gap-2 mt-5">

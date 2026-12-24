@@ -29,6 +29,7 @@ interface RouteMapProps {
   onBoundsChange?: (bounds: [number, number, number, number], zoom: number) => void;
   onUserPan?: () => void;
   onMapPickDestination?: (lat: number, lon: number) => void;
+  onSelectDestinationRoute?: (routeId: string) => void;
 }
 
 function buildPaceSegmentsGeoJson(track: GpsPoint[], maxIdx?: number) {
@@ -150,6 +151,7 @@ export function RouteMap({
   onBoundsChange,
   onUserPan,
   onMapPickDestination,
+  onSelectDestinationRoute,
 }: RouteMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -166,6 +168,8 @@ export function RouteMap({
   pinModeRef.current = pinMode;
   const onPickDestRef = useRef(onMapPickDestination);
   onPickDestRef.current = onMapPickDestination;
+  const onSelectRouteRef = useRef(onSelectDestinationRoute);
+  onSelectRouteRef.current = onSelectDestinationRoute;
 
   const dataRef = useRef({ filteredTrack, rawTrack, showRawOverlay, replayIndex, currentPosition, destination });
   dataRef.current = { filteredTrack, rawTrack, showRawOverlay, replayIndex, currentPosition, destination };
@@ -200,29 +204,46 @@ export function RouteMap({
 
     const dest = dataRef.current.destination;
     const pos = dataRef.current.currentPosition;
-    const destLineCoords: [number, number][] =
-      dest && rIdx === null
-        ? dest.routeCoords && dest.routeCoords.length >= 2
-          ? dest.routeCoords
-          : pos
-          ? [
-              [pos.lon, pos.lat],
-              [dest.lon, dest.lat],
-            ]
-          : []
-        : [];
+    const routeFeatures: Array<{
+      type: 'Feature';
+      properties: { id: string; color: string; selected: number; width: number; opacity: number };
+      geometry: { type: 'LineString'; coordinates: [number, number][] };
+    }> = [];
+
+    if (dest && rIdx === null) {
+      if (dest.routes && dest.routes.length > 0) {
+        const selectedId = dest.selectedRouteId || dest.routes[0].id;
+        // Draw non-selected routes underneath, selected route on top
+        const ordered = [
+          ...dest.routes.filter((r) => r.id !== selectedId),
+          ...dest.routes.filter((r) => r.id === selectedId),
+        ];
+        for (const r of ordered) {
+          const isSel = r.id === selectedId;
+          routeFeatures.push({
+            type: 'Feature',
+            properties: {
+              id: r.id,
+              color: r.color,
+              selected: isSel ? 1 : 0,
+              width: isSel ? 5.5 : 3.4,
+              opacity: isSel ? 0.96 : 0.72,
+            },
+            geometry: { type: 'LineString', coordinates: r.coords },
+          });
+        }
+      } else if (pos) {
+        routeFeatures.push({
+          type: 'Feature',
+          properties: { id: 'direct', color: '#8b5cf6', selected: 1, width: 4, opacity: 0.9 },
+          geometry: { type: 'LineString', coordinates: [[pos.lon, pos.lat], [dest.lon, dest.lat]] },
+        });
+      }
+    }
+
     ensureSource(SOURCE_IDS.destinationLine, {
       type: 'FeatureCollection',
-      features:
-        destLineCoords.length >= 2
-          ? [
-              {
-                type: 'Feature',
-                properties: {},
-                geometry: { type: 'LineString', coordinates: destLineCoords },
-              },
-            ]
-          : [],
+      features: routeFeatures,
     });
 
     if (!map.getLayer('destination-route-glow')) {
@@ -232,10 +253,10 @@ export function RouteMap({
         source: SOURCE_IDS.destinationLine,
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
-          'line-color': '#c8ff00',
-          'line-width': 8,
-          'line-blur': 4,
-          'line-opacity': 0.25,
+          'line-color': ['get', 'color'],
+          'line-width': ['case', ['==', ['get', 'selected'], 1], 12, 0],
+          'line-blur': 6,
+          'line-opacity': 0.35,
         },
       });
     }
@@ -247,10 +268,9 @@ export function RouteMap({
         source: SOURCE_IDS.destinationLine,
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
-          'line-color': '#c8ff00',
-          'line-width': 3.2,
-          'line-dasharray': [2.2, 2],
-          'line-opacity': 0.95,
+          'line-color': ['get', 'color'],
+          'line-width': ['get', 'width'],
+          'line-opacity': ['get', 'opacity'],
         },
       });
     }
@@ -400,6 +420,14 @@ export function RouteMap({
     map.on('click', (e) => {
       if (pinModeRef.current && onPickDestRef.current) {
         onPickDestRef.current(e.lngLat.lat, e.lngLat.lng);
+        return;
+      }
+      if (map.getLayer('destination-route-dash') && onSelectRouteRef.current) {
+        const hits = map.queryRenderedFeatures(e.point, { layers: ['destination-route-dash'] });
+        const hitId = hits[0]?.properties?.id as string | undefined;
+        if (hitId && hitId !== 'direct') {
+          onSelectRouteRef.current(hitId);
+        }
       }
     });
 

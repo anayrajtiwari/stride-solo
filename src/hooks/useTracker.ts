@@ -426,14 +426,17 @@ export function useTracker(
     if (watchIdRef.current !== null) return;
     try {
       if (Capacitor.isNativePlatform()) {
-        const perm = await Geolocation.requestPermissions();
+        let perm = await Geolocation.checkPermissions();
+        if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') {
+          perm = await Geolocation.requestPermissions();
+        }
         const granted = perm.location === 'granted' || perm.coarseLocation === 'granted';
         if (!granted) {
           setState((prev) => ({
             ...prev,
             permissionState: 'denied',
             gpsStatus: 'error',
-            gpsError: 'Location permission denied. Enable GPS in Android Settings.',
+            gpsError: 'Location permission denied. Enable GPS in Settings.',
           }));
           return;
         }
@@ -552,7 +555,20 @@ export function useTracker(
   useEffect(() => {
     let active = true;
     const init = async () => {
-      if (!Capacitor.isNativePlatform() && 'permissions' in navigator) {
+      if (Capacitor.isNativePlatform()) {
+        try {
+          const perm = await Geolocation.checkPermissions();
+          const granted = perm.location === 'granted' || perm.coarseLocation === 'granted';
+          if (active) {
+            setState((prev) => ({
+              ...prev,
+              permissionState: granted ? 'granted' : perm.location === 'denied' ? 'denied' : 'prompt',
+            }));
+          }
+        } catch {
+          // ignore
+        }
+      } else if ('permissions' in navigator) {
         try {
           const status = await navigator.permissions.query({ name: 'geolocation' as PermissionName });
           if (active) {
@@ -832,11 +848,9 @@ export function useTracker(
       avgPace
     );
 
-    const hour = new Date().getHours();
-    const tod = hour < 11 ? 'Morning' : hour < 16 ? 'Midday' : hour < 20 ? 'Evening' : 'Night';
     const record: RunRecord = {
       id: `run_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      name: customName?.trim() || `${tod} Solo ${profile.noun}`,
+      name: customName?.trim() || profile.noun,
       activityType: activityRef.current,
       createdAt: startTimeRef.current || Date.now(),
       durationS,
