@@ -77,43 +77,43 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
   return (
     <div
       ref={scrollRef}
-      className="h-full w-full scroll-area bg-[#ffffff] text-[#0b0c0f] selection:bg-[#f24b1d]/15"
+      className="h-full w-full scroll-area scroll-smooth bg-[#ffffff] text-[#0b0c0f] selection:bg-[#f24b1d]/15"
     >
       {/* Minimal Gallery Header */}
       <header className="sticky top-0 z-40 bg-white/85 backdrop-blur-xl border-b border-black/[0.06]">
         <div className="max-w-6xl mx-auto px-4 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
           <a
             href="#top"
-            className="flex items-center gap-2 sm:gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
+            className="flex items-center gap-2 sm:gap-2.5 shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
           >
-            <img src="/icon.svg" alt="Stride" className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl shadow-sm" />
+            <img src="/icon.svg" alt="Stride" className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl shadow-sm shrink-0" />
             <span className="font-display text-base sm:text-lg font-bold tracking-tight text-[#0b0c0f]">Stride</span>
           </a>
 
           <nav aria-label="Primary" className="hidden md:flex items-center gap-8 text-[13px] font-medium text-[#545863]">
-            <a href="#screenshots" className="hover:text-[#0b0c0f] transition-colors">
+            <a href="#screenshots" className="hover:text-[#0b0c0f] transition-colors whitespace-nowrap">
               Screenshots
             </a>
-            <a href="#signal-chapter" className="hover:text-[#0b0c0f] transition-colors">
+            <a href="#signal-chapter" className="hover:text-[#0b0c0f] transition-colors whitespace-nowrap">
               Signal
             </a>
-            <a href="#reels-chapter" className="hover:text-[#0b0c0f] transition-colors">
+            <a href="#reels-chapter" className="hover:text-[#0b0c0f] transition-colors whitespace-nowrap">
               Reels Studio
             </a>
             <a
               href="https://github.com/anayrajtiwari/stride-solo"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 hover:text-[#0b0c0f] transition-colors"
+              className="inline-flex items-center gap-1 hover:text-[#0b0c0f] transition-colors whitespace-nowrap"
             >
               GitHub <ArrowUpRight className="w-3.5 h-3.5" />
             </a>
           </nav>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <button
               onClick={onOpenWebApp}
-              className="h-9 px-2.5 sm:px-4 rounded-full text-xs sm:text-[13px] font-medium text-[#3f434d] hover:text-[#0b0c0f] hover:bg-black/[0.04] active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
+              className="h-9 px-2.5 sm:px-4 rounded-full text-xs sm:text-[13px] font-medium whitespace-nowrap text-[#3f434d] hover:text-[#0b0c0f] hover:bg-black/[0.04] active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
             >
               Web app
             </button>
@@ -121,9 +121,9 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
               href="/Stride.apk"
               download="Stride.apk"
               onClick={handleDownloadApk}
-              className="h-9 px-3 sm:px-4 rounded-full bg-[#0b0c0f] hover:bg-[#23262e] text-white text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] focus-visible:ring-offset-2"
+              className="h-9 px-3 sm:px-4 rounded-full bg-[#0b0c0f] hover:bg-[#23262e] text-white text-xs sm:text-[13px] font-semibold whitespace-nowrap inline-flex items-center gap-1.5 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] focus-visible:ring-offset-2"
             >
-              {downloaded ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Download className="w-3.5 h-3.5" />}
+              {downloaded ? <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> : <Download className="w-3.5 h-3.5 shrink-0" />}
               <span>{downloaded ? 'Downloading…' : 'Download APK'}</span>
             </a>
           </div>
@@ -140,17 +140,17 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
 
         <motion.div
           style={{ y: heroShiftY }}
-          className="relative z-10 max-w-5xl mx-auto px-4 sm:px-8 pt-12 pb-10 sm:pt-28 sm:pb-16 text-center flex flex-col items-center"
+          className="relative z-10 max-w-5xl mx-auto px-4 sm:px-8 pt-10 pb-8 sm:pt-16 sm:pb-12 lg:pt-20 lg:pb-12 text-center flex flex-col items-center"
         >
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#5c616d] mb-4 sm:mb-6">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#5c616d] mb-3.5 sm:mb-5">
             Stride {APP_VERSION_FALLBACK} · Android &amp; Web
           </p>
 
-          <h1 className="font-display text-[42px] sm:text-7xl lg:text-[86px] font-bold tracking-[-0.045em] leading-[0.95] sm:leading-[0.94] text-[#0b0c0f] max-w-4xl">
+          <h1 className="font-display text-[38px] sm:text-6xl lg:text-[82px] font-bold tracking-[-0.045em] leading-[0.97] sm:leading-[0.94] text-[#0b0c0f] max-w-4xl">
             Every mile, uninterrupted.
           </h1>
 
-          <p className="text-[15px] sm:text-[20px] text-[#4e535e] leading-[1.55] mt-4 sm:mt-6 max-w-2xl font-normal">
+          <p className="text-[15px] sm:text-[18px] lg:text-[19px] text-[#4e535e] leading-[1.55] mt-3.5 sm:mt-5 max-w-2xl font-normal">
             A private GPS tracker for runners and cyclists. Smooths signal drift in real time, caches 7 open maps offline, plots VIBGYOR routes, and exports 9:16 Reels directly on your phone.
           </p>
 
