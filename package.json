@@ -9,7 +9,7 @@
     "build": "vite build && node scripts/build-ota-bundle.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "cap:sync": "npx cap sync android && rm -f android/app/src/main/assets/public/ota-bundle.zip",
+    "cap:sync": "npx cap sync android && rm -f android/app/src/main/assets/public/ota-bundle.zip android/app/src/main/assets/public/Stride.apk",
     "cap:build": "npm run build && npx cap sync android",
     "manifest": "node scripts/generate-manifest.mjs"
   },

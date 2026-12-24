@@ -1,5 +1,5 @@
 android/
-*.apk
+StrideSolo-*.apk
 node_modules/
 .git/
 scripts/bundle-offline-pack.mjs

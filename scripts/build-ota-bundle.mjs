@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { deflateRawSync } from 'node:zlib';
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 const distDir = resolve('dist');
@@ -124,3 +124,10 @@ const manifest = {
 
 writeFileSync(manifestOut, JSON.stringify(manifest, null, 2) + '\n');
 console.log('OTA bundle ready:', manifest);
+
+// Copy direct Android APK for landing page download AFTER creating OTA zip (so OTA zip stays ~872 KB!)
+const rootApk = resolve('Stride.apk');
+if (existsSync(rootApk)) {
+  copyFileSync(rootApk, resolve(distDir, 'Stride.apk'));
+  console.log('Copied Stride.apk into dist/Stride.apk');
+}

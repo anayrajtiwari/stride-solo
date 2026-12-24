@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { BarChart3, ListChecks, Navigation, Settings } from 'lucide-react';
 import type { ActivityType, AppSettings, MapLayerId, NavTab, RunRecord } from './types';
@@ -11,6 +12,7 @@ import { RunsView } from './views/RunsView';
 import { RunDetailView } from './views/RunDetailView';
 import { StatsView } from './views/StatsView';
 import { SettingsView } from './views/SettingsView';
+import { LandingPage } from './views/LandingPage';
 import { PostRunStoryModal } from './components/PostRunStoryModal';
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Navigation }[] = [
@@ -21,6 +23,22 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Navigation }[] = [
 ];
 
 export function App() {
+  const [showLanding, setShowLanding] = useState<boolean>(() => {
+    if (Capacitor.isNativePlatform()) return false;
+    const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches;
+    if (isStandalone) return false;
+    return window.location.pathname === '/' || window.location.pathname === '';
+  });
+
+  useEffect(() => {
+    const onPop = () => {
+      if (Capacitor.isNativePlatform()) return;
+      setShowLanding(window.location.pathname === '/' || window.location.pathname === '');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [activeTab, setActiveTab] = useState<NavTab>('record');
@@ -133,6 +151,19 @@ export function App() {
   const handleToggleRawOverlay = useCallback(() => {
     updateSettings({ ...settings, showRawOverlay: !settings.showRawOverlay });
   }, [settings, updateSettings]);
+
+  if (showLanding) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <LandingPage
+          onOpenWebApp={() => {
+            window.history.pushState({}, '', '/app');
+            setShowLanding(false);
+          }}
+        />
+      </MotionConfig>
+    );
+  }
 
   return (
     <MotionConfig reducedMotion="user">
