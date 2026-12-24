@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { motion, useScroll, useTransform } from 'framer-motion';
+import { useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -7,131 +7,125 @@ import {
   Check,
   Compass,
   Download,
+  FileCode2,
   Film,
-  Footprints,
   Layers,
-  MapPin,
+  RefreshCw,
   Shield,
   Smartphone,
-  WifiOff,
+  X,
 } from 'lucide-react';
 import { APP_VERSION_FALLBACK } from '../lib/constants';
+import { HeroCanvas } from '../components/landing/HeroCanvas';
+import { ProductTheater } from '../components/landing/ProductTheater';
 
 interface LandingPageProps {
   onOpenWebApp: () => void;
 }
 
-// Deterministic organic park loop for interactive hero & Kalman comparison preview
-const ROUTE_POINTS: Array<[number, number, number, number]> = Array.from({ length: 72 }, (_, i) => {
-  const t = (i / 71) * Math.PI * 2;
-  const r = 1 + 0.16 * Math.sin(3 * t + 0.4) + 0.08 * Math.cos(2 * t - 0.6);
-  const cx = 210 + Math.cos(t) * 145 * r;
-  const cy = 140 + Math.sin(t) * 86 * r;
-  // Deterministic jitter for Raw GPS comparison
-  const jx = Math.sin(i * 17.3) * (i % 13 === 0 ? 22 : 6.5);
-  const jy = Math.cos(i * 11.7) * (i % 13 === 0 ? 19 : 6.5);
-  return [cx, cy, cx + jx, cy + jy];
-});
+const APK_SHA256_SHORT = 'ab0ca0e2…4a26f8';
+const APK_SHA256_FULL = 'ab0ca0e23bb9c4810acbbe6db1f601837fa23a0d246ffd0fc0eeb34cd94a26f8';
 
-const SMOOTH_D = ROUTE_POINTS.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
-const RAW_D = ROUTE_POINTS.map(([, , rx, ry], i) => `${i === 0 ? 'M' : 'L'} ${rx.toFixed(1)} ${ry.toFixed(1)}`).join(' ');
-
-const SHOWCASE_TABS = [
-  { id: 'routes', label: 'VIBGYOR Routing' },
-  { id: 'maps', label: '10 Open Maps' },
-  { id: 'reels', label: 'Reels Studio' },
-] as const;
-
-const VIBGYOR_DEMO_PATHS = [
+const CAPABILITY_CARDS = [
   {
-    label: 'Shortest · 3.4 km',
-    color: '#8b5cf6',
-    d: 'M 52 212 C 110 198, 172 150, 232 132 C 288 116, 332 90, 378 66',
-    eta: '18 min',
+    icon: Compass,
+    title: 'VIBGYOR multi-route planner',
+    desc: 'Drop a pin or search any destination. Computes distinct paths from Violet (shortest) to Red (longest) with live compass bearing and ETA.',
   },
   {
-    label: 'Balanced · 3.9 km',
-    color: '#16a34a',
-    d: 'M 52 212 C 88 142, 165 110, 230 112 C 296 114, 336 92, 378 66',
-    eta: '21 min',
+    icon: Layers,
+    title: '10 free offline open maps',
+    desc: 'Starts on CyclOSM Trails with Topo, Satellite, Hybrid, OpenStreetMap, and OpenFreeMap vectors ready. Pin any region offline without API keys.',
   },
   {
-    label: 'Scenic · 4.6 km',
-    color: '#ef4444',
-    d: 'M 52 212 C 92 232, 200 236, 266 196 C 326 160, 354 114, 378 66',
-    eta: '25 min',
+    icon: Bike,
+    title: 'Running & cycling modes',
+    desc: 'Switch sports in one tap. Adjusts speed ceilings, auto-pause thresholds, calorie math, pace zones, and bike vs foot pathing.',
+  },
+  {
+    icon: Film,
+    title: 'Downloadable 9:16 replay videos',
+    desc: 'Render animated route replays right on your device or export 5 high-res 1080×1920 PNG templates—including transparent alpha layers.',
+    id: 'studio',
+  },
+  {
+    icon: Shield,
+    title: 'Zero accounts. Local IndexedDB.',
+    desc: 'Every session, split, personal best, and cached map tile stays strictly on your phone. Nothing leaves your device unless you export it.',
+  },
+  {
+    icon: RefreshCw,
+    title: 'Silent updates, zero data loss',
+    desc: 'On Android, Stride checks for newer web bundles quietly in the background when online while keeping all stored workouts intact.',
   },
 ];
 
-const MAP_SWATCHES = [
-  { name: 'Trails', sub: 'Default · CyclOSM paths', grad: 'linear-gradient(135deg,#bfdbfe,#fed7aa)' },
-  { name: 'Topo', sub: 'Contours & peaks', grad: 'linear-gradient(135deg,#d1fae5,#fde68a)' },
-  { name: 'Satellite', sub: 'Aerial imagery', grad: 'linear-gradient(135deg,#14532d,#27272a)' },
-  { name: 'Dark', sub: 'Night high-contrast', grad: 'linear-gradient(135deg,#0b0d12,#1e2430)' },
-  { name: 'Liberty', sub: 'Crisp vector streets', grad: 'linear-gradient(135deg,#dbeafe,#bbf7d0)' },
+const WORKFLOW_SPECS = [
+  { label: 'APK footprint', value: '16 MB', note: 'Single signed package · Android 8.0+' },
+  { label: 'Signal pipeline', value: 'Kalman 2D', note: 'Fused with hardware Doppler velocity' },
+  { label: 'Open map layers', value: '10 Free', note: 'CyclOSM Trails default · Zero API keys' },
+  { label: 'Data portability', value: 'GPX · JSON', note: 'Instant GPX 1.1, GeoJSON, and full backup' },
 ];
 
 export function LandingPage({ onOpenWebApp }: LandingPageProps) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const shouldReduceMotion = useReducedMotion();
+
   const [downloaded, setDownloaded] = useState(false);
-  const [showRaw, setShowRaw] = useState(true);
-  const [activeTab, setActiveTab] = useState<(typeof SHOWCASE_TABS)[number]['id']>('routes');
-  const [selectedRouteIdx, setSelectedRouteIdx] = useState(0);
-  const [selectedMapIdx, setSelectedMapIdx] = useState(0);
-  const [mousePos, setMousePos] = useState({ x: 50, y: 30 });
-  const heroRef = useRef<HTMLDivElement | null>(null);
+  const [showInstallTip, setShowInstallTip] = useState(false);
+  const [copiedHash, setCopiedHash] = useState(false);
 
-  const { scrollYProgress } = useScroll();
-  const heroY = useTransform(scrollYProgress, [0, 0.25], [0, -32]);
-
-  // Subtle interactive ambient light tracking mouse
-  const handleHeroMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    setMousePos({
-      x: ((e.clientX - rect.left) / rect.width) * 100,
-      y: ((e.clientY - rect.top) / rect.height) * 100,
-    });
-  };
-
-  // Animated progress counter along hero path
-  const [traceStep, setTraceStep] = useState(0);
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setTraceStep((s) => (s + 1) % ROUTE_POINTS.length);
-    }, 85);
-    return () => window.clearInterval(id);
-  }, []);
-
-  const headPt = ROUTE_POINTS[traceStep];
-  const liveDist = useMemo(() => (1.2 + (traceStep / ROUTE_POINTS.length) * 4.8).toFixed(2), [traceStep]);
-  const livePace = useMemo(() => {
-    const sec = Math.round(272 + Math.sin(traceStep * 0.22) * 14);
-    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-  }, [traceStep]);
+  const { scrollYProgress } = useScroll({ container: scrollRef });
+  const heroTextY = useTransform(scrollYProgress, [0, 0.25], [0, shouldReduceMotion ? 0 : -28]);
+  const heroOpacity = useTransform(scrollYProgress, [0, 0.22], [1, shouldReduceMotion ? 1 : 0.84]);
 
   const handleDownloadApk = () => {
     setDownloaded(true);
-    setTimeout(() => setDownloaded(false), 3500);
+    setShowInstallTip(true);
+    window.setTimeout(() => setDownloaded(false), 3500);
+  };
+
+  const handleCopySha = async () => {
+    try {
+      await navigator.clipboard.writeText(APK_SHA256_FULL);
+      setCopiedHash(true);
+      window.setTimeout(() => setCopiedHash(false), 2200);
+    } catch {
+      // Clipboard blocked in non-HTTPS contexts
+    }
   };
 
   return (
-    <div className="h-full w-full scroll-area bg-[#060709] text-[#f4f4f2] selection:bg-[#f24b1d]/30">
-      {/* Top Minimal Sticky Header */}
-      <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#060709]/78 border-b border-white/[0.06]">
+    <div
+      ref={scrollRef}
+      className="h-full w-full scroll-area bg-[#060709] text-[#f4f4f2] selection:bg-[#f24b1d]/30"
+    >
+      {/* Top Minimal Sticky Header + Scroll Progress Hairline */}
+      <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#060709]/80 border-b border-white/[0.06]">
         <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4">
-          <a href="#top" className="flex items-center gap-2.5">
+          <a
+            href="#top"
+            className="flex items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
+          >
             <img src="/icon.svg" alt="Stride" className="w-8 h-8 rounded-xl" />
             <span className="font-display text-lg font-bold tracking-tight">Stride</span>
           </a>
 
-          <nav className="hidden md:flex items-center gap-7 text-xs font-medium text-[#8b919d]">
-            <a href="#precision" className="hover:text-[#f4f4f2] transition-colors">Precision</a>
-            <a href="#routing" className="hover:text-[#f4f4f2] transition-colors">Routing</a>
-            <a href="#studio" className="hover:text-[#f4f4f2] transition-colors">Reels Studio</a>
+          <nav aria-label="Primary" className="hidden md:flex items-center gap-7 text-xs font-medium text-[#a1a7b3]">
+            <a href="#theater" className="hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] rounded px-1 py-0.5">
+              Interactive Tour
+            </a>
+            <a href="#architecture" className="hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] rounded px-1 py-0.5">
+              Architecture
+            </a>
+            <a href="#capabilities" className="hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] rounded px-1 py-0.5">
+              Capabilities
+            </a>
             <a
               href="https://github.com/anayrajtiwari/stride-solo"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 hover:text-[#f4f4f2] transition-colors"
+              className="inline-flex items-center gap-1 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] rounded px-1 py-0.5"
             >
               GitHub <ArrowUpRight className="w-3 h-3" />
             </a>
@@ -140,7 +134,7 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
           <div className="flex items-center gap-2">
             <button
               onClick={onOpenWebApp}
-              className="h-9 px-3.5 rounded-full text-xs font-medium text-[#c8ccd4] hover:text-white hover:bg-white/[0.06] transition-colors"
+              className="h-9 px-3.5 rounded-full text-xs font-medium text-[#d4d8e0] hover:text-white hover:bg-white/[0.07] active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
             >
               Web app
             </button>
@@ -148,453 +142,263 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
               href="/Stride.apk"
               download="Stride.apk"
               onClick={handleDownloadApk}
-              className="h-9 px-4 rounded-full bg-[#f4f4f2] hover:bg-white text-[#060709] text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95"
+              className="h-9 px-4 rounded-full bg-[#f4f4f2] hover:bg-white text-[#060709] text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] focus-visible:ring-offset-2 focus-visible:ring-offset-[#060709]"
             >
               {downloaded ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Download className="w-3.5 h-3.5" />}
               <span>{downloaded ? 'Downloading…' : 'Download APK'}</span>
             </a>
           </div>
         </div>
+        <motion.div
+          style={{ scaleX: scrollYProgress, transformOrigin: '0% 50%' }}
+          className="h-[1.5px] bg-gradient-to-r from-[#f24b1d] via-[#fb923c] to-[#8b5cf6]"
+        />
       </header>
 
-      {/* Immersive Dynamic Hero */}
-      <section
-        id="top"
-        ref={heroRef}
-        onMouseMove={handleHeroMove}
-        className="relative overflow-hidden border-b border-white/[0.06]"
-      >
-        {/* Interactive subtle radial light following cursor */}
-        <div
-          className="pointer-events-none absolute inset-0 transition-opacity duration-500"
-          style={{
-            background: `radial-gradient(640px circle at ${mousePos.x}% ${mousePos.y}%, rgba(242,75,29,0.13), transparent 60%)`,
-          }}
-        />
+      {/* Full-Bleed Kinetic Canvas Hero */}
+      <section id="top" className="relative overflow-hidden border-b border-white/[0.06]">
+        <HeroCanvas />
 
         <motion.div
-          style={{ y: heroY }}
-          className="relative max-w-6xl mx-auto px-5 pt-14 pb-16 sm:pt-20 sm:pb-24 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center"
+          style={{ y: heroTextY, opacity: heroOpacity }}
+          className="relative z-10 max-w-5xl mx-auto px-5 pt-16 pb-14 sm:pt-24 sm:pb-20 text-center flex flex-col items-center"
         >
-          {/* Left: Authoritative Editorial Copy + Download CTA */}
-          <div className="lg:col-span-6">
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-              className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.09] text-[11px] font-medium text-[#b4b8c2] mb-6"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-[#f24b1d]" />
-              <span>v{APP_VERSION_FALLBACK} for Android · Free &amp; Open Maps</span>
-            </motion.div>
-
-            <motion.h1
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
-              className="font-display text-5xl sm:text-6xl lg:text-[68px] font-bold tracking-tight leading-[0.98] text-[#f4f4f2]"
-            >
-              Track every mile.
-              <br />
-              <span className="text-[#8b919d]">Own every map.</span>
-            </motion.h1>
-
-            <motion.p
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-              className="text-base sm:text-lg text-[#9ca2ae] leading-relaxed mt-5 max-w-xl"
-            >
-              A fast, zero-login GPS instrument for solo runners and cyclists. Smooths noisy signal drift, downloads trail maps offline, maps multi-color routes, and renders ready-to-post Reels overlays on your device.
-            </motion.p>
-
-            {/* Primary Download & Web App CTAs */}
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-wrap items-center gap-3 mt-8"
-            >
-              <a
-                href="/Stride.apk"
-                download="Stride.apk"
-                onClick={handleDownloadApk}
-                className="group h-13 px-7 rounded-full bg-[#f4f4f2] hover:bg-white text-[#060709] text-sm font-semibold inline-flex items-center gap-2.5 shadow-[0_12px_36px_rgba(244,244,242,0.16)] active:scale-[0.98] transition-all"
-              >
-                {downloaded ? (
-                  <Check className="w-4 h-4 text-emerald-600" />
-                ) : (
-                  <Download className="w-4 h-4 group-hover:translate-y-0.5 transition-transform" />
-                )}
-                <span>{downloaded ? 'Downloading Stride.apk…' : 'Download APK for Android'}</span>
-              </a>
-
-              <button
-                onClick={onOpenWebApp}
-                className="h-13 px-6 rounded-full bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.11] text-sm font-medium text-[#f4f4f2] inline-flex items-center gap-2 active:scale-[0.98] transition-all"
-              >
-                <span>Launch Web App</span>
-                <ArrowRight className="w-4 h-4 text-[#8b919d]" />
-              </button>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.25 }}
-              className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#727885]"
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Smartphone className="w-3.5 h-3.5" /> Android 8.0+ · 16 MB
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Shield className="w-3.5 h-3.5" /> No account · Local IndexedDB
-              </span>
-              <span>Silent OTA updates</span>
-            </motion.div>
-          </div>
-
-          {/* Right: Live Dynamic Interactive Telemetry Stage */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.97 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.6, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
-            className="lg:col-span-6"
+            initial={shouldReduceMotion ? undefined : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.05] backdrop-blur-md border border-white/[0.1] text-xs font-medium text-[#d4d8e0] mb-7"
           >
-            <div className="rounded-[28px] bg-[#0c0e13] border border-white/[0.09] p-4 sm:p-5 shadow-[0_32px_90px_-24px_rgba(0,0,0,0.85)]">
-              {/* Interactive Preview Switcher */}
-              <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/[0.07]">
-                <div className="flex items-center gap-1.5 p-1 rounded-full bg-white/[0.04] border border-white/[0.06]">
-                  {SHOWCASE_TABS.map((tab) => {
-                    const active = activeTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        onClick={() => setActiveTab(tab.id)}
-                        className={`px-3 py-1 rounded-full text-[11px] font-medium transition-all ${
-                          active ? 'bg-[#f4f4f2] text-[#060709]' : 'text-[#8b919d] hover:text-white'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-[#8b919d] tabular-nums">
-                  <Footprints className="w-3.5 h-3.5 text-[#f24b1d]" />
-                  <span>{liveDist} km</span>
-                  <span>·</span>
-                  <span>{livePace} /km</span>
-                </div>
-              </div>
-
-              {/* Stage Canvas */}
-              <div className="mt-4 rounded-2xl bg-[#07080b] border border-white/[0.06] overflow-hidden relative h-[280px] sm:h-[300px]">
-                {activeTab === 'routes' && (
-                  <div className="h-full w-full flex flex-col justify-between p-4">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="inline-flex items-center gap-1.5 text-[#c8ccd4] font-medium">
-                        <MapPin className="w-3.5 h-3.5 text-[#8b5cf6]" />
-                        Multi-route pathfinder
-                      </span>
-                      <span className="text-[11px] text-[#8b919d]">Violet = shortest · Red = longest</span>
-                    </div>
-
-                    <svg viewBox="0 0 430 260" className="w-full flex-1">
-                      {VIBGYOR_DEMO_PATHS.map((p, idx) => {
-                        const isSel = idx === selectedRouteIdx;
-                        return (
-                          <g key={p.label} className="cursor-pointer" onClick={() => setSelectedRouteIdx(idx)}>
-                            {isSel && (
-                              <path d={p.d} fill="none" stroke={p.color} strokeWidth="10" strokeOpacity="0.24" strokeLinecap="round" />
-                            )}
-                            <path
-                              d={p.d}
-                              fill="none"
-                              stroke={p.color}
-                              strokeWidth={isSel ? '4.5' : '2.8'}
-                              strokeOpacity={isSel ? 1 : 0.55}
-                              strokeLinecap="round"
-                            />
-                          </g>
-                        );
-                      })}
-                      <circle cx="52" cy="212" r="6" fill="#f4f4f2" />
-                      <circle cx="378" cy="66" r="7" fill="#ef4444" stroke="#ffffff" strokeWidth="2" />
-                    </svg>
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {VIBGYOR_DEMO_PATHS.map((p, idx) => (
-                        <button
-                          key={p.label}
-                          onClick={() => setSelectedRouteIdx(idx)}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-medium tabular-nums inline-flex items-center gap-1.5 border transition-all ${
-                            idx === selectedRouteIdx
-                              ? 'bg-white/[0.1] border-white/30 text-white'
-                              : 'bg-white/[0.02] border-white/[0.08] text-[#8b919d]'
-                          }`}
-                        >
-                          <span className="w-2 h-2 rounded-full" style={{ background: p.color }} />
-                          <span>{p.label}</span>
-                          <span className="opacity-65">· {p.eta}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {activeTab === 'maps' && (
-                  <div className="h-full w-full flex flex-col justify-between p-4">
-                    <div
-                      className="flex-1 rounded-xl border border-white/[0.08] p-4 relative overflow-hidden flex flex-col justify-between transition-all duration-300"
-                      style={{ background: MAP_SWATCHES[selectedMapIdx].grad }}
-                    >
-                      <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-black/65 backdrop-blur text-[11px] font-medium text-white">
-                        <WifiOff className="w-3 h-3" />
-                        <span>Cached offline · Zero API keys</span>
-                      </div>
-
-                      <svg viewBox="0 0 420 140" className="w-full h-28 drop-shadow">
-                        <path
-                          d="M 30 110 C 95 95, 130 35, 215 55 C 295 75, 325 22, 390 36"
-                          fill="none"
-                          stroke="#f24b1d"
-                          strokeWidth="4.5"
-                          strokeLinecap="round"
-                        />
-                        <circle cx="30" cy="110" r="5" fill="#ffffff" />
-                        <circle cx="390" cy="36" r="6" fill="#f24b1d" stroke="#ffffff" strokeWidth="2" />
-                      </svg>
-
-                      <div className="flex items-center justify-between text-xs bg-black/65 backdrop-blur rounded-xl px-3 py-2 text-white">
-                        <span className="font-semibold">{MAP_SWATCHES[selectedMapIdx].name}</span>
-                        <span className="text-[11px] text-white/75">{MAP_SWATCHES[selectedMapIdx].sub}</span>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-5 gap-1.5 mt-3">
-                      {MAP_SWATCHES.map((m, idx) => (
-                        <button
-                          key={m.name}
-                          onClick={() => setSelectedMapIdx(idx)}
-                          className={`py-1.5 rounded-xl text-[11px] font-medium border transition-all ${
-                            idx === selectedMapIdx
-                              ? 'border-white/40 bg-white/[0.1] text-white'
-                              : 'border-white/[0.06] text-[#8b919d] hover:text-white'
-                          }`}
-                        >
-                          {m.name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {activeTab === 'reels' && (
-                  <div className="h-full w-full p-4 grid grid-cols-2 gap-4 items-center">
-                    <div className="h-full rounded-xl bg-gradient-to-b from-[#14171f] to-[#090a0d] border border-white/10 p-3.5 flex flex-col justify-between">
-                      <div className="text-[10px] text-[#8b919d]">Run · 9:16 Export</div>
-                      <svg viewBox="0 0 200 110" className="w-full h-24">
-                        <path
-                          d="M 20 88 C 60 88, 70 30, 112 36 C 148 42, 154 70, 182 22"
-                          fill="none"
-                          stroke="#f24b1d"
-                          strokeWidth="4"
-                          strokeLinecap="round"
-                        />
-                      </svg>
-                      <div>
-                        <div className="font-display text-3xl font-bold leading-none">8.42 km</div>
-                        <div className="text-[11px] text-[#8b919d] mt-1">4:41 /km · 39:26</div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col gap-2.5 text-xs">
-                      <div className="font-display text-base font-semibold">Ready for Reels &amp; Shorts</div>
-                      <p className="text-[11px] text-[#8b919d] leading-relaxed">
-                        Export 5 high-res 1080×1920 templates (including transparent alpha PNGs) or render a 9:16 animated replay video directly on your phone.
-                      </p>
-                      <div className="flex flex-wrap gap-1.5 text-[10px] text-[#c8ccd4]">
-                        <span className="px-2 py-0.5 rounded-full bg-white/[0.06]">Obsidian</span>
-                        <span className="px-2 py-0.5 rounded-full bg-white/[0.06]">Clear Alpha</span>
-                        <span className="px-2 py-0.5 rounded-full bg-white/[0.06]">Corner</span>
-                        <span className="px-2 py-0.5 rounded-full bg-white/[0.06]">Sand</span>
-                        <span className="px-2 py-0.5 rounded-full bg-white/[0.06]">Split</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+            <span className="w-2 h-2 rounded-full bg-[#f24b1d]" />
+            <span>Stride v{APP_VERSION_FALLBACK} for Android · Zero-Account Solo Instrument</span>
           </motion.div>
+
+          <motion.h1
+            initial={shouldReduceMotion ? undefined : { opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.04, ease: [0.16, 1, 0.3, 1] }}
+            className="font-display text-5xl sm:text-7xl lg:text-[84px] font-bold tracking-[-0.04em] leading-[0.95] text-[#f4f4f2] max-w-4xl"
+          >
+            Precision movement.
+            <br />
+            <span className="text-[#9ca2ae]">Zero noise.</span>
+          </motion.h1>
+
+          <motion.p
+            initial={shouldReduceMotion ? undefined : { opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+            className="text-base sm:text-xl text-[#a1a7b3] leading-relaxed mt-6 max-w-2xl"
+          >
+            An offline-first GPS tracker built for solo runners and cyclists. Filters signal drift in real time, navigates multi-color VIBGYOR routes without API keys, and exports transparent 9:16 Reels overlays straight from your phone.
+          </motion.p>
+
+          {/* Primary Conversion Actions */}
+          <motion.div
+            initial={shouldReduceMotion ? undefined : { opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+            className="flex flex-wrap items-center justify-center gap-3 mt-9"
+          >
+            <a
+              href="/Stride.apk"
+              download="Stride.apk"
+              onClick={handleDownloadApk}
+              className="group h-13 px-8 rounded-full bg-[#f4f4f2] hover:bg-white text-[#060709] text-sm font-semibold inline-flex items-center gap-2.5 shadow-[0_14px_42px_rgba(244,244,242,0.18)] active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] focus-visible:ring-offset-2 focus-visible:ring-offset-[#060709]"
+            >
+              {downloaded ? (
+                <Check className="w-4 h-4 text-emerald-600" />
+              ) : (
+                <Download className="w-4 h-4 group-hover:translate-y-0.5 transition-transform" />
+              )}
+              <span>{downloaded ? 'Downloading Stride.apk…' : 'Download APK for Android'}</span>
+              <span className="text-[11px] font-medium text-[#525866] pl-1 border-l border-black/15">
+                16 MB
+              </span>
+            </a>
+
+            <button
+              onClick={onOpenWebApp}
+              className="h-13 px-7 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.14] text-sm font-medium text-[#f4f4f2] inline-flex items-center gap-2 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
+            >
+              <span>Launch Web App</span>
+              <ArrowRight className="w-4 h-4 text-[#a1a7b3]" />
+            </button>
+          </motion.div>
+
+          {/* Trust & Build Metadata Strip */}
+          <motion.div
+            initial={shouldReduceMotion ? undefined : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.2 }}
+            className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-[#8b919d]"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Smartphone className="w-3.5 h-3.5 text-[#f24b1d]" /> Android 8.0+
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Shield className="w-3.5 h-3.5 text-emerald-400" /> No login · 100% on-device storage
+            </span>
+            <button
+              onClick={handleCopySha}
+              title={APK_SHA256_FULL}
+              className="inline-flex items-center gap-1.5 hover:text-[#f4f4f2] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] rounded px-1"
+            >
+              <FileCode2 className="w-3.5 h-3.5" />
+              <span>{copiedHash ? 'SHA-256 copied' : `SHA-256: ${APK_SHA256_SHORT}`}</span>
+            </button>
+          </motion.div>
+
+          {/* Non-blocking Install Quick-Guide shown after Download Click */}
+          <AnimatePresence>
+            {showInstallTip && (
+              <motion.div
+                initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                transition={{ duration: 0.2 }}
+                className="mt-6 w-full max-w-xl rounded-2xl bg-[#0e1117]/95 border border-white/[0.14] px-4 py-3 text-left flex items-start justify-between gap-3 shadow-2xl"
+              >
+                <div className="text-xs text-[#d4d8e0] leading-relaxed">
+                  <div className="font-semibold text-white mb-0.5">Installing Stride.apk on Android</div>
+                  <div>
+                    1. Tap <span className="text-white font-medium">Stride.apk</span> in your browser downloads.{' '}
+                    2. Allow installs from your browser if prompted.{' '}
+                    3. Open Stride — maps load immediately with zero sign-up.
+                  </div>
+                </div>
+                <button
+                  onClick={() => setShowInstallTip(false)}
+                  aria-label="Dismiss install guide"
+                  className="p-1 rounded-lg text-[#8b919d] hover:text-white hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </motion.div>
+
+        {/* Interactive Product Theater */}
+        <div id="theater" className="relative z-10 max-w-6xl mx-auto px-5 pb-16 sm:pb-24">
+          <ProductTheater />
+        </div>
       </section>
 
-      {/* Interactive GPS Signal Clarity Demo */}
-      <section id="precision" className="max-w-6xl mx-auto px-5 py-16 sm:py-24 border-b border-white/[0.06]">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-5">
-            <div className="text-xs font-medium text-[#f24b1d] mb-2">Signal engine</div>
-            <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight leading-tight">
-              Cleaner tracks without touching a setting.
-            </h2>
-            <p className="text-sm sm:text-base text-[#8b919d] leading-relaxed mt-3">
-              Raw phone GPS jumps under trees and buildings. Stride runs a 2D Kalman filter fused with hardware Doppler velocity, rejects impossible speed spikes, and pauses automatically the moment you stop moving.
-            </p>
-
-            <div className="mt-6 flex items-center gap-2">
-              <button
-                onClick={() => setShowRaw((v) => !v)}
-                className={`h-9 px-4 rounded-full text-xs font-medium border transition-all ${
-                  showRaw
-                    ? 'bg-white/[0.08] border-white/25 text-white'
-                    : 'bg-white/[0.02] border-white/10 text-[#8b919d]'
-                }`}
-              >
-                {showRaw ? 'Showing Raw vs Filtered' : 'Show Raw GPS comparison'}
-              </button>
+      {/* Architecture Specs Band */}
+      <section id="architecture" className="border-b border-white/[0.06] bg-[#08090d]">
+        <div className="max-w-6xl mx-auto px-5 py-12 sm:py-16 grid grid-cols-2 lg:grid-cols-4 gap-6">
+          {WORKFLOW_SPECS.map((spec) => (
+            <div key={spec.label} className="space-y-1">
+              <div className="text-xs font-medium text-[#8b919d]">{spec.label}</div>
+              <div className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#f4f4f2]">
+                {spec.value}
+              </div>
+              <div className="text-xs text-[#a1a7b3]">{spec.note}</div>
             </div>
-          </div>
-
-          <div className="lg:col-span-7 rounded-3xl bg-[#0c0e13] border border-white/[0.08] p-5">
-            <svg viewBox="0 0 420 270" className="w-full h-56 sm:h-64">
-              {showRaw && (
-                <path
-                  d={RAW_D}
-                  fill="none"
-                  stroke="#fbbf24"
-                  strokeWidth="1.6"
-                  strokeDasharray="4 4"
-                  strokeOpacity="0.65"
-                />
-              )}
-              <path
-                d={SMOOTH_D}
-                fill="none"
-                stroke="#f24b1d"
-                strokeWidth="3.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <circle cx={headPt[0]} cy={headPt[1]} r="12" fill="rgba(242,75,29,0.28)" />
-              <circle cx={headPt[0]} cy={headPt[1]} r="5" fill="#f4f4f2" stroke="#f24b1d" strokeWidth="2" />
-            </svg>
-            <div className="flex items-center justify-between text-xs text-[#8b919d] pt-3 border-t border-white/[0.06]">
-              <span>Dashed: raw multipath jitter · Solid: smoothed line</span>
-              <span className="tabular-nums text-[#f4f4f2] font-medium">Run &amp; Cycle modes</span>
-            </div>
-          </div>
+          ))}
         </div>
       </section>
 
       {/* Productivity Feature Grid */}
-      <section id="routing" className="max-w-6xl mx-auto px-5 py-16 sm:py-24 border-b border-white/[0.06]">
-        <div className="max-w-2xl mb-10">
-          <div className="text-xs font-medium text-[#f24b1d] mb-2">Built to get out of your way</div>
-          <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight">
-            Everything you need before, during, and after a session.
+      <section id="capabilities" className="max-w-6xl mx-auto px-5 py-16 sm:py-24 border-b border-white/[0.06]">
+        <motion.div
+          initial={shouldReduceMotion ? undefined : { opacity: 0, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.25, root: scrollRef }}
+          transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+          className="max-w-2xl mb-12"
+        >
+          <div className="text-xs font-medium text-[#f24b1d] mb-2">Engineered to stay out of your way</div>
+          <h2 className="font-display text-3xl sm:text-5xl font-bold tracking-tight">
+            Built for focus before, during, and after every session.
           </h2>
-        </div>
+        </motion.div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {[
-            {
-              icon: Compass,
-              title: 'VIBGYOR multi-route planner',
-              desc: 'Drop a pin or search any destination. Stride computes distinct paths and colors them from Violet (shortest) to Red (longest) with live compass bearing and ETA.',
-            },
-            {
-              icon: Layers,
-              title: '10 free offline open maps',
-              desc: 'Starts on CyclOSM Trails with Topo, Satellite, Hybrid, OpenStreetMap, and OpenFreeMap vectors ready. Pin any viewport offline with zero API keys.',
-            },
-            {
-              icon: Bike,
-              title: 'Running & cycling modes',
-              desc: 'Switch sports in one tap. Adjusts speed ceilings, auto-pause thresholds, calorie math, pace/speed zones, and bike vs foot routing.',
-            },
-            {
-              icon: Film,
-              title: 'Downloadable 9:16 replay videos',
-              desc: 'Export an animated route replay video or pick from 5 editorial PNG overlays—including true transparent alpha layers for Reels.',
-              id: 'studio',
-            },
-            {
-              icon: Shield,
-              title: 'Zero accounts. Zero cloud.',
-              desc: 'Your runs, splits, personal bests, and cached map tiles live strictly inside IndexedDB on your device. Export GPX, GeoJSON, or JSON anytime.',
-            },
-            {
-              icon: Smartphone,
-              title: 'Silent updates, zero data loss',
-              desc: 'When online, the Android app quietly pulls the newest bundle in the background without ever touching your saved activities or streaks.',
-            },
-          ].map((card) => {
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {CAPABILITY_CARDS.map((card, i) => {
             const Icon = card.icon;
             return (
-              <div
+              <motion.div
                 key={card.title}
                 id={card.id}
-                className="rounded-3xl bg-[#0c0e13] border border-white/[0.08] p-6 flex flex-col gap-3 hover:border-white/[0.16] transition-colors"
+                initial={shouldReduceMotion ? undefined : { opacity: 0, y: 12 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.18, root: scrollRef }}
+                transition={{
+                  duration: 0.24,
+                  delay: shouldReduceMotion ? 0 : Math.min(i * 0.035, 0.2),
+                  ease: [0.16, 1, 0.3, 1],
+                }}
+                className="rounded-3xl bg-[#0b0d12] border border-white/[0.08] p-6 flex flex-col gap-3 hover:border-white/[0.18] transition-colors"
               >
-                <div className="w-9 h-9 rounded-2xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center">
+                <div className="w-10 h-10 rounded-2xl bg-white/[0.05] border border-white/[0.09] flex items-center justify-center">
                   <Icon className="w-4 h-4 text-[#f24b1d]" />
                 </div>
-                <h3 className="font-display text-lg font-semibold tracking-tight">{card.title}</h3>
-                <p className="text-sm text-[#8b919d] leading-relaxed">{card.desc}</p>
-              </div>
+                <h3 className="font-display text-lg font-semibold tracking-tight text-[#f4f4f2]">
+                  {card.title}
+                </h3>
+                <p className="text-sm text-[#a1a7b3] leading-relaxed">{card.desc}</p>
+              </motion.div>
             );
           })}
         </div>
       </section>
 
-      {/* Bottom Download Callout */}
-      <section className="max-w-4xl mx-auto px-5 py-20 text-center">
-        <h2 className="font-display text-4xl sm:text-5xl font-bold tracking-tight">
-          Ready for your next mile.
+      {/* Final Download CTA */}
+      <section className="max-w-4xl mx-auto px-5 py-20 sm:py-28 text-center">
+        <h2 className="font-display text-4xl sm:text-6xl font-bold tracking-tight text-[#f4f4f2]">
+          Ready when you step outside.
         </h2>
-        <p className="text-sm sm:text-base text-[#8b919d] mt-3 max-w-md mx-auto">
-          Install the Android APK directly or open Stride right in your browser.
+        <p className="text-sm sm:text-base text-[#a1a7b3] mt-4 max-w-md mx-auto">
+          Install the 16 MB Android APK with silent background updates, or start a session straight from your browser.
         </p>
-        <div className="flex flex-wrap items-center justify-center gap-3 mt-7">
+        <div className="flex flex-wrap items-center justify-center gap-3 mt-8">
           <a
             href="/Stride.apk"
             download="Stride.apk"
             onClick={handleDownloadApk}
-            className="h-12 px-7 rounded-full bg-[#f4f4f2] hover:bg-white text-[#060709] text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.98] transition-all"
+            className="h-12 px-8 rounded-full bg-[#f4f4f2] hover:bg-white text-[#060709] text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
           >
             <Download className="w-4 h-4" />
             <span>Download Stride APK</span>
           </a>
           <button
             onClick={onOpenWebApp}
-            className="h-12 px-6 rounded-full bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.1] text-sm font-medium inline-flex items-center gap-2"
+            className="h-12 px-7 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.12] text-sm font-medium text-[#f4f4f2] inline-flex items-center gap-2 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
           >
             <span>Open Web App</span>
-            <ArrowRight className="w-4 h-4 text-[#8b919d]" />
+            <ArrowRight className="w-4 h-4 text-[#a1a7b3]" />
           </button>
         </div>
       </section>
 
       {/* Clean Footer */}
       <footer className="border-t border-white/[0.06] py-8 px-5">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#686e7a]">
-          <div className="flex items-center gap-2">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#8b919d]">
+          <div className="flex items-center gap-2.5">
             <img src="/icon.svg" alt="Stride" className="w-5 h-5 rounded-md" />
             <span>Stride · v{APP_VERSION_FALLBACK}</span>
           </div>
           <div className="flex items-center gap-6">
-            <a href="/Stride.apk" download="Stride.apk" className="hover:text-[#f4f4f2] transition-colors">
+            <a
+              href="/Stride.apk"
+              download="Stride.apk"
+              className="hover:text-[#f4f4f2] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] rounded px-1"
+            >
               Android APK
             </a>
-            <button onClick={onOpenWebApp} className="hover:text-[#f4f4f2] transition-colors">
+            <button
+              onClick={onOpenWebApp}
+              className="hover:text-[#f4f4f2] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] rounded px-1"
+            >
               Web App
             </button>
             <a
               href="https://github.com/anayrajtiwari/stride-solo"
               target="_blank"
               rel="noreferrer"
-              className="hover:text-[#f4f4f2] transition-colors"
+              className="hover:text-[#f4f4f2] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] rounded px-1"
             >
               GitHub
             </a>
