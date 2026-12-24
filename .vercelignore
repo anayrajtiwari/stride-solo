@@ -2,4 +2,4 @@ android/
 *.apk
 node_modules/
 .git/
-scripts/
+scripts/bundle-offline-pack.mjs
