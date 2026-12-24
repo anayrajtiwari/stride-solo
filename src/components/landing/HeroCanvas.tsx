@@ -1,24 +1,32 @@
 import { useEffect, useRef } from 'react';
 import { useReducedMotion } from 'framer-motion';
 
-interface Particle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  maxLife: number;
-  accent: boolean;
-  trail: Array<{ x: number; y: number }>;
+interface DashNode {
+  baseAngle: number;
+  ringNorm: number;
+  speed: number;
+  len: number;
+  radius: number;
+  color: string;
+  phase: number;
 }
 
+const SPECTRUM = [
+  '#f24b1d', // Stride coral
+  '#6366f1', // Indigo
+  '#8b5cf6', // Violet
+  '#0284c7', // Sky blue
+  '#64748b', // Slate
+  '#94a3b8', // Cool gray
+];
+
 /**
- * 60fps interactive topographic contour + kinetic route particle canvas.
- * Gently responds to cursor position while respecting reduced-motion preferences.
+ * Gallery-white kinetic particle halo inspired by antigravity.google.
+ * Renders crisp directional micro-dashes along wide orbital arcs that gently deflect around the cursor.
  */
 export function HeroCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const pointerRef = useRef({ x: 0.5, y: 0.42, active: false });
+  const pointerRef = useRef({ x: 0.5, y: 0.45, vx: 0, vy: 0, active: false });
   const shouldReduceMotion = useReducedMotion();
 
   useEffect(() => {
@@ -52,9 +60,13 @@ export function HeroCanvas() {
     const onPointerMove = (e: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
+      const nx = (e.clientX - rect.left) / rect.width;
+      const ny = (e.clientY - rect.top) / rect.height;
       pointerRef.current = {
-        x: (e.clientX - rect.left) / rect.width,
-        y: (e.clientY - rect.top) / rect.height,
+        vx: nx - pointerRef.current.x,
+        vy: ny - pointerRef.current.y,
+        x: nx,
+        y: ny,
         active: true,
       };
     };
@@ -62,145 +74,89 @@ export function HeroCanvas() {
     const parentEl = canvas.parentElement;
     parentEl?.addEventListener('pointermove', onPointerMove, { passive: true });
 
-    const count = 42;
-    const createParticle = (seed: number): Particle => {
-      const x = ((seed * 97) % 100) / 100 * (width || 1200);
-      const y = ((seed * 53) % 100) / 100 * (height || 700);
+    // 260 crisp micro-dashes distributed across wide orbital bands
+    const nodes: DashNode[] = Array.from({ length: 260 }, (_, i) => {
+      const seed = (i * 1.61803398875) % 1;
+      const ring = 0.24 + ((i * 73) % 100) / 100 * 0.72;
       return {
-        x,
-        y,
-        vx: 0,
-        vy: 0,
-        life: (seed * 11) % 240,
-        maxLife: 220 + ((seed * 19) % 140),
-        accent: seed % 4 === 0,
-        trail: [],
+        baseAngle: (i / 260) * Math.PI * 2 + seed * 0.5,
+        ringNorm: ring,
+        speed: (0.04 + seed * 0.05) * (i % 2 === 0 ? 1 : -0.65),
+        len: 4 + (i % 5) * 2.4,
+        radius: 1.05 + (i % 3) * 0.35,
+        color: SPECTRUM[i % SPECTRUM.length],
+        phase: seed * Math.PI * 2,
       };
-    };
+    });
 
-    const particles: Particle[] = Array.from({ length: count }, (_, i) => createParticle(i + 1));
+    const renderFrame = (t: number) => {
+      ctx.clearRect(0, 0, width, height);
 
-    const drawContours = (t: number) => {
+      const cx = width * 0.5;
+      const cy = height * 0.44;
+      const rx = Math.max(width * 0.48, 320);
+      const ry = Math.max(height * 0.42, 220);
+
       const px = pointerRef.current.x * width;
       const py = pointerRef.current.y * height;
 
-      // Flowing elevation iso-lines across hero depth
-      const rings = 9;
-      for (let r = 0; r < rings; r++) {
-        ctx.beginPath();
-        const baseY = height * (0.18 + r * 0.085);
-        const steps = 44;
-        for (let s = 0; s <= steps; s++) {
-          const u = s / steps;
-          const x = u * width;
-          const wave =
-            Math.sin(u * 5.2 + t * 0.35 + r * 0.55) * 26 +
-            Math.cos(u * 2.8 - t * 0.22 + r * 0.8) * 18;
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        const angle = n.baseAngle + t * n.speed;
+        const wobble = Math.sin(angle * 3 + t * 0.4 + n.phase) * 0.045;
+        const rScale = n.ringNorm + wobble;
 
-          // Subtle cursor field deflection
+        let x = cx + Math.cos(angle) * rx * rScale;
+        let y = cy + Math.sin(angle) * ry * rScale;
+        let tangent = angle + Math.PI * 0.5;
+
+        // Soft center-safe repulsion so hero typography stays razor sharp
+        const cdx = x - cx;
+        const cdy = y - cy;
+        const normDistCenter = Math.hypot(cdx / (rx * 0.44), cdy / (ry * 0.36));
+        let alphaBoost = 1;
+        if (normDistCenter < 1.0) {
+          alphaBoost = Math.max(0.14, normDistCenter * normDistCenter);
+        }
+
+        // Physical field deflection around cursor
+        if (pointerRef.current.active) {
           const dx = x - px;
-          const dy = baseY + wave - py;
+          const dy = y - py;
           const dist = Math.hypot(dx, dy);
-          const pull = dist < 240 ? ((240 - dist) / 240) * 22 * (dy >= 0 ? 1 : -1) : 0;
-
-          const y = baseY + wave + pull;
-          if (s === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
+          const influence = 210;
+          if (dist < influence && dist > 1) {
+            const strength = (1 - dist / influence) ** 2;
+            x += (dx / dist) * strength * 34;
+            y += (dy / dist) * strength * 34;
+            tangent = Math.atan2(dy, dx) + Math.PI * 0.5;
+          }
         }
 
-        const isAccentLine = r === 3 || r === 6;
-        ctx.strokeStyle = isAccentLine
-          ? 'rgba(242, 75, 29, 0.14)'
-          : `rgba(255, 255, 255, ${0.032 + (r % 3) * 0.012})`;
-        ctx.lineWidth = isAccentLine ? 1.2 : 1;
+        const fade = (0.28 + 0.52 * (0.5 + 0.5 * Math.sin(t * 0.8 + n.phase))) * alphaBoost;
+        const halfLen = n.len * 0.5;
+        const dxL = Math.cos(tangent) * halfLen;
+        const dyL = Math.sin(tangent) * halfLen;
+
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.strokeStyle = n.color;
+        ctx.lineWidth = n.radius * 1.45;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x - dxL, y - dyL);
+        ctx.lineTo(x + dxL, y + dyL);
         ctx.stroke();
-      }
-    };
-
-    const renderFrame = () => {
-      ctx.clearRect(0, 0, width, height);
-
-      // Ambient pointer glow
-      const gx = pointerRef.current.x * width;
-      const gy = pointerRef.current.y * height;
-      const rad = ctx.createRadialGradient(gx, gy, 0, gx, gy, Math.max(width, 600) * 0.45);
-      rad.addColorStop(0, 'rgba(242, 75, 29, 0.13)');
-      rad.addColorStop(0.45, 'rgba(139, 92, 246, 0.045)');
-      rad.addColorStop(1, 'rgba(6, 7, 9, 0)');
-      ctx.fillStyle = rad;
-      ctx.fillRect(0, 0, width, height);
-
-      drawContours(time);
-
-      if (!shouldReduceMotion) {
-        for (let i = 0; i < particles.length; i++) {
-          const p = particles[i];
-          const angle =
-            Math.sin((p.x / Math.max(width, 1)) * 4.5 + time * 0.25) * 1.15 +
-            Math.cos((p.y / Math.max(height, 1)) * 3.8 - time * 0.2) * 0.85;
-
-          const dx = gx - p.x;
-          const dy = gy - p.y;
-          const dist = Math.hypot(dx, dy);
-          let steerX = Math.cos(angle) * 0.95;
-          let steerY = Math.sin(angle) * 0.65;
-
-          if (pointerRef.current.active && dist > 16 && dist < 260) {
-            // Subtle orbital drift around cursor
-            const force = ((260 - dist) / 260) * 0.55;
-            steerX += (-dy / dist) * force;
-            steerY += (dx / dist) * force;
-          }
-
-          p.vx = p.vx * 0.9 + steerX * 0.18;
-          p.vy = p.vy * 0.9 + steerY * 0.18;
-          p.x += p.vx;
-          p.y += p.vy;
-          p.life += 1;
-
-          p.trail.push({ x: p.x, y: p.y });
-          if (p.trail.length > 18) p.trail.shift();
-
-          if (p.life > p.maxLife || p.x < -30 || p.x > width + 30 || p.y < -30 || p.y > height + 30) {
-            p.x = Math.random() * width;
-            p.y = Math.random() * height;
-            p.vx = 0;
-            p.vy = 0;
-            p.life = 0;
-            p.trail = [];
-            continue;
-          }
-
-          const fade = Math.sin((p.life / p.maxLife) * Math.PI);
-          if (p.trail.length > 2) {
-            ctx.beginPath();
-            ctx.moveTo(p.trail[0].x, p.trail[0].y);
-            for (let j = 1; j < p.trail.length; j++) {
-              ctx.lineTo(p.trail[j].x, p.trail[j].y);
-            }
-            ctx.strokeStyle = p.accent
-              ? `rgba(242, 75, 29, ${(0.52 * fade).toFixed(3)})`
-              : `rgba(244, 244, 242, ${(0.2 * fade).toFixed(3)})`;
-            ctx.lineWidth = p.accent ? 1.6 : 1.1;
-            ctx.stroke();
-          }
-
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.accent ? 2 : 1.3, 0, Math.PI * 2);
-          ctx.fillStyle = p.accent
-            ? `rgba(242, 75, 29, ${(0.85 * fade).toFixed(3)})`
-            : `rgba(244, 244, 242, ${(0.45 * fade).toFixed(3)})`;
-          ctx.fill();
-        }
+        ctx.restore();
       }
     };
 
     if (shouldReduceMotion) {
-      renderFrame();
+      renderFrame(0.8);
     } else {
       const tick = () => {
         time += 0.016;
-        renderFrame();
+        renderFrame(time);
         rafId = window.requestAnimationFrame(tick);
       };
       rafId = window.requestAnimationFrame(tick);
