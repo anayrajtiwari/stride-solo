@@ -94,8 +94,8 @@ export function HeroCanvas() {
 
       const cx = width * 0.5;
       const cy = height * 0.44;
-      const rx = Math.max(width * 0.48, 320);
-      const ry = Math.max(height * 0.42, 220);
+      const rx = width < 640 ? Math.max(width * 0.54, 180) : Math.max(width * 0.48, 320);
+      const ry = width < 640 ? Math.max(height * 0.36, 170) : Math.max(height * 0.42, 220);
 
       const px = pointerRef.current.x * width;
       const py = pointerRef.current.y * height;

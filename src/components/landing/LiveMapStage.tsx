@@ -5,6 +5,7 @@ import { useReducedMotion } from 'framer-motion';
 import { Bike, Compass, Footprints, Minus, Pause, Play, Plus, RotateCcw } from 'lucide-react';
 import type { CustomMapConfig, MapLayerId } from '../../types';
 import { buildMapStyle, MAP_LAYERS } from '../../lib/maps';
+import { registerOfflineTileProtocol } from '../../lib/offline-maps';
 
 type StageLens = 'routing' | 'signal';
 type SportMode = 'run' | 'cycle';
@@ -357,10 +358,15 @@ export function LiveMapStage() {
     [buildFeatureCollection]
   );
 
-  // Initialize MapLibre GL once
+  // Initialize MapLibre GL once (must register offline:// tile protocol first)
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
+
+    registerOfflineTileProtocol();
+
+    const isMobile = window.innerWidth < 640;
+    const isTouch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
 
     let map: MapLibreMap | null = null;
     try {
@@ -368,9 +374,10 @@ export function LiveMapStage() {
         container: el,
         style: buildMapStyle('cycling', DEFAULT_CUSTOM_MAP),
         center: [-122.485, 37.7694],
-        zoom: 13.15,
-        pitch: 18,
+        zoom: isMobile ? 12.05 : 13.15,
+        pitch: isMobile ? 10 : 18,
         scrollZoom: false,
+        cooperativeGestures: isTouch,
         attributionControl: false,
       });
 
@@ -418,10 +425,11 @@ export function LiveMapStage() {
   };
 
   const handleResetView = () => {
+    const isMobile = window.innerWidth < 640;
     mapRef.current?.easeTo({
       center: [-122.485, 37.7694],
-      zoom: 13.15,
-      pitch: 18,
+      zoom: isMobile ? 12.05 : 13.15,
+      pitch: isMobile ? 10 : 18,
       bearing: 0,
       duration: 500,
     });
@@ -449,14 +457,14 @@ export function LiveMapStage() {
   }, [loopStep, sport, pausedSim]);
 
   return (
-    <div className="rounded-[28px] border border-black/[0.1] bg-[#0d1015] shadow-[0_32px_90px_-34px_rgba(11,12,15,0.28)] overflow-hidden">
+    <div className="rounded-[22px] sm:rounded-[28px] border border-black/[0.1] bg-[#0d1015] shadow-[0_32px_90px_-34px_rgba(11,12,15,0.28)] overflow-hidden">
       {/* Top Instrument Bar inside Map Bezel */}
-      <div className="px-4 sm:px-5 py-3 bg-[#0e1117] border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+      <div className="px-3 sm:px-5 py-2.5 sm:py-3 bg-[#0e1117] border-b border-white/[0.08] flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
         {/* Lens Switcher */}
-        <div className="flex items-center gap-1.5 p-1 rounded-full bg-white/[0.06] border border-white/[0.08]">
+        <div className="flex items-center gap-1 p-1 rounded-full bg-white/[0.06] border border-white/[0.08] self-start">
           <button
             onClick={() => setLens('routing')}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] ${
+            className={`px-3 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] ${
               lens === 'routing'
                 ? 'bg-white text-[#0b0c0f]'
                 : 'text-[#c4c9d4] hover:text-white'
@@ -466,25 +474,26 @@ export function LiveMapStage() {
           </button>
           <button
             onClick={() => setLens('signal')}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] ${
+            className={`px-3 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] ${
               lens === 'signal'
                 ? 'bg-white text-[#0b0c0f]'
                 : 'text-[#c4c9d4] hover:text-white'
             }`}
           >
-            Kalman Signal + Auto-Pause
+            Kalman Signal
+            <span className="hidden sm:inline"> + Auto-Pause</span>
           </button>
         </div>
 
         {/* Live Map Layer Switcher */}
-        <div className="flex items-center gap-1 overflow-x-auto scroll-area">
+        <div className="flex items-center gap-1 overflow-x-auto scroll-area w-full sm:w-auto">
           {FEATURED_LAYERS.map((m) => {
             const active = m.id === layerId;
             return (
               <button
                 key={m.id}
                 onClick={() => handleLayerSwitch(m.id)}
-                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] ${
+                className={`shrink-0 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-medium border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] ${
                   active
                     ? 'bg-[#f24b1d] border-[#f24b1d] text-white'
                     : 'bg-transparent border-white/[0.1] text-[#b4bac6] hover:text-white hover:border-white/25'
@@ -498,7 +507,7 @@ export function LiveMapStage() {
       </div>
 
       {/* Live Interactive MapLibre Canvas */}
-      <div className="relative h-[400px] sm:h-[490px] w-full bg-[#131720]">
+      <div className="relative h-[430px] sm:h-[490px] w-full bg-[#131720]">
         {!mapError ? (
           <div ref={containerRef} className="h-full w-full" aria-label="Interactive live Stride map stage" />
         ) : (
@@ -514,15 +523,18 @@ export function LiveMapStage() {
         )}
 
         {/* Top-Left Layer Info Tag */}
-        <div className="pointer-events-none absolute top-4 left-4 z-10 flex items-center gap-2">
-          <div className="px-3 py-1.5 rounded-full bg-[#0b0c0f]/82 backdrop-blur-md border border-white/15 text-[11px] font-medium text-white flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <span>{currentMeta.name} · Drag map to explore Golden Gate Park</span>
+        <div className="pointer-events-none absolute top-3 left-3 sm:top-4 sm:left-4 z-10 flex items-center gap-2 max-w-[calc(100%-64px)]">
+          <div className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-[#0b0c0f]/82 backdrop-blur-md border border-white/15 text-[11px] font-medium text-white flex items-center gap-2 truncate">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+            <span className="truncate">
+              {currentMeta.name} · Golden Gate Park
+              <span className="hidden sm:inline"> · Drag map to explore</span>
+            </span>
           </div>
         </div>
 
         {/* Top-Right Zoom / Reset Controls (scrollZoom intentionally disabled to preserve page scroll) */}
-        <div className="absolute top-4 right-4 z-10 flex flex-col gap-1.5">
+        <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10 flex flex-col gap-1.5">
           <button
             onClick={() => mapRef.current?.zoomIn({ duration: 250 })}
             aria-label="Zoom in map"
@@ -547,31 +559,31 @@ export function LiveMapStage() {
         </div>
 
         {/* Bottom Floating Stride Telemetry HUD */}
-        <div className="absolute inset-x-3 sm:inset-x-5 bottom-4 z-10">
+        <div className="absolute inset-x-2.5 bottom-2.5 sm:inset-x-5 sm:bottom-4 z-10">
           {lens === 'routing' ? (
-            <div className="rounded-2xl bg-[#0b0c0f]/88 backdrop-blur-xl border border-white/15 p-3 sm:p-4 text-white">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
-                <div className="flex items-center gap-2 text-xs font-medium">
-                  <Compass className="w-4 h-4 text-[#f24b1d]" />
-                  <span>{activeRoute.label}</span>
+            <div className="rounded-2xl bg-[#0b0c0f]/88 backdrop-blur-xl border border-white/15 p-2.5 sm:p-4 text-white">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 pb-2 sm:pb-3 border-b border-white/10">
+                <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-medium">
+                  <Compass className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#f24b1d] shrink-0" />
+                  <span className="truncate max-w-[165px] sm:max-w-none">{activeRoute.label}</span>
                   <span className="text-white/50">·</span>
-                  <span className="font-mono-num text-white/90">{activeRoute.distKm.toFixed(1)} km</span>
-                  <span className="text-white/50">·</span>
-                  <span className="text-white/75">+{activeRoute.elevM}m</span>
+                  <span className="font-mono-num text-white/90 shrink-0">{activeRoute.distKm.toFixed(1)} km</span>
+                  <span className="hidden sm:inline text-white/50">·</span>
+                  <span className="hidden sm:inline text-white/75">+{activeRoute.elevM}m</span>
                 </div>
-                <div className="text-xs font-mono-num text-white/80">
-                  {activeRoute.bearing} · {activeRoute.runMin} min run / {activeRoute.cycleMin} min ride
+                <div className="text-[11px] sm:text-xs font-mono-num text-white/80">
+                  {activeRoute.bearing} · {activeRoute.runMin}m run / {activeRoute.cycleMin}m ride
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto scroll-area pt-2.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto scroll-area pt-2 sm:pt-2.5">
                 {VIBGYOR_GEO_ROUTES.map((r, idx) => {
                   const selected = idx === selectedRouteIdx;
                   return (
                     <button
                       key={r.id}
                       onClick={() => setSelectedRouteIdx(idx)}
-                      className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1.5 border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] ${
+                      className={`shrink-0 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1.5 border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] ${
                         selected
                           ? 'bg-white text-[#0b0c0f] border-white'
                           : 'bg-white/[0.06] text-white/85 border-white/10 hover:bg-white/[0.12]'
@@ -588,30 +600,31 @@ export function LiveMapStage() {
               </div>
             </div>
           ) : (
-            <div className="rounded-2xl bg-[#0b0c0f]/88 backdrop-blur-xl border border-white/15 p-3 sm:p-4 text-white flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-5">
+            <div className="rounded-2xl bg-[#0b0c0f]/88 backdrop-blur-xl border border-white/15 p-2.5 sm:p-4 text-white flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
+              <div className="flex items-center justify-between sm:justify-start gap-4 sm:gap-5">
                 <div>
                   <div className="text-[10px] uppercase tracking-wider text-white/60">Distance</div>
-                  <div className="font-display text-xl font-bold tabular-nums">{liveMetrics.dist}</div>
+                  <div className="font-display text-lg sm:text-xl font-bold tabular-nums">{liveMetrics.dist}</div>
                 </div>
                 <div>
                   <div className="text-[10px] uppercase tracking-wider text-white/60">{liveMetrics.label}</div>
-                  <div className="font-display text-xl font-bold tabular-nums text-[#f24b1d]">
+                  <div className="font-display text-lg sm:text-xl font-bold tabular-nums text-[#f24b1d]">
                     {liveMetrics.paceOrSpeed}
                   </div>
                 </div>
                 <span
-                  className={`hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium border ${
+                  className={`inline-flex items-center px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-medium border ${
                     pausedSim
                       ? 'bg-amber-500/20 text-amber-200 border-amber-400/30'
                       : 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30'
                   }`}
                 >
-                  {pausedSim ? 'AUTO-PAUSED (< 0.45 m/s)' : 'KALMAN LOCK ACTIVE'}
+                  {pausedSim ? 'PAUSED' : 'LOCKED'}
+                  <span className="hidden sm:inline">{pausedSim ? ' (< 0.45 m/s)' : ' · KALMAN'}</span>
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <div className="inline-flex p-0.5 rounded-full bg-white/[0.08] border border-white/10">
                   <button
                     onClick={() => setSport('run')}

@@ -35,30 +35,30 @@ const WAVE_POINTS = Array.from({ length: 48 }, (_, i) => {
 const SMOOTH_WAVE_D = WAVE_POINTS.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.smoothY.toFixed(1)}`).join(' ');
 const RAW_WAVE_D = WAVE_POINTS.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.rawY.toFixed(1)}`).join(' ');
 
-// Live tile stacks from verified zero-key open servers in src/lib/maps.ts
+// Live tile stacks from verified zero-key open servers in src/lib/maps.ts (Golden Gate Park z=14 x=2617 y=6332)
 const TILE_STACKS = [
   {
     name: 'Trails · CyclOSM',
     note: 'Default boot layer',
-    tile: 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/14/2615/6331.png',
+    tile: 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/14/2617/6332.png',
     fallback: 'linear-gradient(135deg,#bfdbfe,#fed7aa)',
   },
   {
     name: 'Topo · OpenTopoMap',
     note: 'Elevation contours',
-    tile: 'https://a.tile.opentopomap.org/14/2615/6331.png',
+    tile: 'https://a.tile.opentopomap.org/14/2617/6332.png',
     fallback: 'linear-gradient(135deg,#d1fae5,#fde68a)',
   },
   {
     name: 'Satellite · Esri Imagery',
     note: 'Aerial recon layer',
-    tile: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/14/6331/2615',
+    tile: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/14/6332/2617',
     fallback: 'linear-gradient(135deg,#14532d,#27272a)',
   },
   {
     name: 'Dark · Carto Obsidian',
     note: 'Low-glare night mode',
-    tile: 'https://a.basemaps.cartocdn.com/dark_all/14/2615/6331.png',
+    tile: 'https://a.basemaps.cartocdn.com/dark_all/14/2617/6332.png',
     fallback: 'linear-gradient(135deg,#0b0d12,#1e2430)',
   },
 ];
@@ -130,13 +130,13 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
     >
       {/* Minimal Gallery Header */}
       <header className="sticky top-0 z-40 bg-white/85 backdrop-blur-xl border-b border-black/[0.06]">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
           <a
             href="#top"
-            className="flex items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
+            className="flex items-center gap-2 sm:gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
           >
-            <img src="/icon.svg" alt="Stride" className="w-8 h-8 rounded-xl shadow-sm" />
-            <span className="font-display text-lg font-bold tracking-tight text-[#0b0c0f]">Stride</span>
+            <img src="/icon.svg" alt="Stride" className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl shadow-sm" />
+            <span className="font-display text-base sm:text-lg font-bold tracking-tight text-[#0b0c0f]">Stride</span>
           </a>
 
           <nav aria-label="Primary" className="hidden md:flex items-center gap-8 text-[13px] font-medium text-[#545863]">
@@ -162,10 +162,10 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5">
             <button
               onClick={onOpenWebApp}
-              className="h-9 px-4 rounded-full text-[13px] font-medium text-[#3f434d] hover:text-[#0b0c0f] hover:bg-black/[0.04] active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
+              className="h-9 px-2.5 sm:px-4 rounded-full text-xs sm:text-[13px] font-medium text-[#3f434d] hover:text-[#0b0c0f] hover:bg-black/[0.04] active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
             >
               Web app
             </button>
@@ -173,7 +173,7 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
               href="/Stride.apk"
               download="Stride.apk"
               onClick={handleDownloadApk}
-              className="h-9 px-4 rounded-full bg-[#0b0c0f] hover:bg-[#23262e] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] focus-visible:ring-offset-2"
+              className="h-9 px-3 sm:px-4 rounded-full bg-[#0b0c0f] hover:bg-[#23262e] text-white text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] focus-visible:ring-offset-2"
             >
               {downloaded ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Download className="w-3.5 h-3.5" />}
               <span>{downloaded ? 'Downloading…' : 'Download APK'}</span>
@@ -192,27 +192,27 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
 
         <motion.div
           style={{ y: heroShiftY }}
-          className="relative z-10 max-w-5xl mx-auto px-5 sm:px-8 pt-20 pb-14 sm:pt-28 sm:pb-16 text-center flex flex-col items-center"
+          className="relative z-10 max-w-5xl mx-auto px-4 sm:px-8 pt-12 pb-10 sm:pt-28 sm:pb-16 text-center flex flex-col items-center"
         >
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#5c616d] mb-6">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#5c616d] mb-4 sm:mb-6">
             Stride {APP_VERSION_FALLBACK} · Android &amp; Web
           </p>
 
-          <h1 className="font-display text-5xl sm:text-7xl lg:text-[86px] font-bold tracking-[-0.045em] leading-[0.94] text-[#0b0c0f] max-w-4xl">
+          <h1 className="font-display text-[42px] sm:text-7xl lg:text-[86px] font-bold tracking-[-0.045em] leading-[0.95] sm:leading-[0.94] text-[#0b0c0f] max-w-4xl">
             Every mile, uninterrupted.
           </h1>
 
-          <p className="text-base sm:text-[20px] text-[#4e535e] leading-[1.55] mt-6 max-w-2xl font-normal">
+          <p className="text-[15px] sm:text-[20px] text-[#4e535e] leading-[1.55] mt-4 sm:mt-6 max-w-2xl font-normal">
             A private GPS tracker for runners and cyclists. Smooths signal drift in real time, caches 10 open maps offline, plots VIBGYOR routes, and exports 9:16 Reels directly on your phone.
           </p>
 
           {/* Signature Black Pill CTA */}
-          <div className="flex flex-wrap items-center justify-center gap-3 mt-9">
+          <div className="flex flex-col sm:flex-row w-full sm:w-auto items-center justify-center gap-2.5 sm:gap-3 mt-7 sm:mt-9">
             <a
               href="/Stride.apk"
               download="Stride.apk"
               onClick={handleDownloadApk}
-              className="group h-13 px-8 rounded-full bg-[#0b0c0f] hover:bg-[#23262e] text-white text-sm font-semibold inline-flex items-center gap-2.5 shadow-[0_14px_34px_-12px_rgba(11,12,15,0.45)] active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] focus-visible:ring-offset-2"
+              className="group h-12 sm:h-13 w-full sm:w-auto px-7 sm:px-8 rounded-full bg-[#0b0c0f] hover:bg-[#23262e] text-white text-sm font-semibold inline-flex items-center justify-center gap-2.5 shadow-[0_14px_34px_-12px_rgba(11,12,15,0.45)] active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d] focus-visible:ring-offset-2"
             >
               {downloaded ? (
                 <Check className="w-4 h-4 text-emerald-400" />
@@ -227,7 +227,7 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
 
             <button
               onClick={onOpenWebApp}
-              className="h-13 px-7 rounded-full bg-white/90 hover:bg-[#f4f5f6] border border-black/[0.14] text-sm font-medium text-[#0b0c0f] inline-flex items-center gap-2 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
+              className="h-12 sm:h-13 w-full sm:w-auto px-7 rounded-full bg-white/90 hover:bg-[#f4f5f6] border border-black/[0.14] text-sm font-medium text-[#0b0c0f] inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
             >
               <span>Open Web App</span>
               <ArrowRight className="w-4 h-4 text-[#5c616d]" />
@@ -235,7 +235,7 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
           </div>
 
           {/* Grounded Build Verification Line */}
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-[#5c616d]">
+          <div className="mt-5 sm:mt-6 flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-5 gap-y-1.5 text-xs text-[#5c616d]">
             <span>Android 8.0+</span>
             <span aria-hidden="true">·</span>
             <span>No login or account</span>
@@ -258,7 +258,7 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 6 }}
                 transition={{ duration: 0.2 }}
-                className="mt-7 w-full max-w-xl rounded-2xl bg-[#f7f7f5] border border-black/[0.1] px-5 py-3.5 text-left flex items-start justify-between gap-4"
+                className="mt-6 sm:mt-7 w-full max-w-xl rounded-2xl bg-[#f7f7f5] border border-black/[0.1] px-4 sm:px-5 py-3.5 text-left flex items-start justify-between gap-3 sm:gap-4"
               >
                 <div className="text-xs text-[#3f434d] leading-relaxed">
                   <div className="font-semibold text-[#0b0c0f] mb-0.5">Installing Stride.apk</div>
@@ -281,7 +281,7 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
         </motion.div>
 
         {/* Live Interactive MapLibre Stage */}
-        <div id="live-map" className="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 pb-20 sm:pb-28">
+        <div id="live-map" className="relative z-10 max-w-6xl mx-auto px-3 sm:px-8 pb-14 sm:pb-28">
           <LiveMapStage />
         </div>
       </section>
@@ -289,9 +289,9 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
       {/* Chapter 01 — Signal Integrity */}
       <section
         id="signal-chapter"
-        className="bg-[#f7f7f5] border-t border-black/[0.08] py-20 sm:py-28"
+        className="bg-[#f7f7f5] border-t border-black/[0.08] py-14 sm:py-28"
       >
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-16 items-center">
           <div className="lg:col-span-5 space-y-4">
             <div className="text-xs font-semibold tracking-[0.14em] uppercase text-[#f24b1d]">
               01 · Signal Pipeline
@@ -312,12 +312,12 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
             </div>
           </div>
 
-          <div className="lg:col-span-7 rounded-3xl bg-white border border-black/[0.08] p-6 sm:p-8">
-            <div className="flex items-center justify-between text-xs text-[#5c616d] mb-4">
+          <div className="lg:col-span-7 rounded-2xl sm:rounded-3xl bg-white border border-black/[0.08] p-4 sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-[#5c616d] mb-3 sm:mb-4">
               <span className="font-medium text-[#0b0c0f]">Instantaneous pace response (min/km)</span>
               <span className="font-mono-num">Kalman 2D vs raw sensor</span>
             </div>
-            <svg viewBox="0 0 460 190" className="w-full h-44 sm:h-52">
+            <svg viewBox="0 0 460 190" className="w-full h-36 sm:h-52">
               <g stroke="rgba(11,12,15,0.06)" strokeWidth="1">
                 <line x1="16" y1="45" x2="444" y2="45" />
                 <line x1="16" y1="95" x2="444" y2="95" />
@@ -362,19 +362,19 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
       {/* Chapter 02 — Offline Cartography */}
       <section
         id="offline-chapter"
-        className="bg-white border-t border-black/[0.08] py-20 sm:py-28"
+        className="bg-white border-t border-black/[0.08] py-14 sm:py-28"
       >
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-16 items-center">
           {/* Interactive Tile Gallery */}
-          <div className="lg:col-span-7 order-2 lg:order-1 space-y-4">
-            <div className="grid grid-cols-2 gap-3.5">
+          <div className="lg:col-span-7 order-2 lg:order-1 space-y-3.5 sm:space-y-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
               {TILE_STACKS.map((layer) => (
                 <div
                   key={layer.name}
                   className="rounded-2xl border border-black/[0.08] overflow-hidden bg-[#f7f7f5]"
                 >
                   <div
-                    className="h-32 sm:h-40 relative overflow-hidden"
+                    className="h-28 sm:h-40 relative overflow-hidden"
                     style={{ background: layer.fallback }}
                   >
                     <img
@@ -384,9 +384,9 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
                       className="w-full h-full object-cover"
                     />
                   </div>
-                  <div className="px-3.5 py-2.5 bg-white flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#0b0c0f]">{layer.name}</span>
-                    <span className="text-[11px] text-[#5c616d]">{layer.note}</span>
+                  <div className="px-3 sm:px-3.5 py-2 sm:py-2.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-0.5">
+                    <span className="text-xs font-semibold text-[#0b0c0f] truncate">{layer.name}</span>
+                    <span className="text-[11px] text-[#5c616d] truncate">{layer.note}</span>
                   </div>
                 </div>
               ))}
@@ -447,9 +447,9 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
       {/* Chapter 03 — Post-Run Reels Studio */}
       <section
         id="reels-chapter"
-        className="bg-[#f7f7f5] border-t border-black/[0.08] py-20 sm:py-28"
+        className="bg-[#f7f7f5] border-t border-black/[0.08] py-14 sm:py-28"
       >
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-16 items-center">
           <div className="lg:col-span-5 space-y-5">
             <div className="text-xs font-semibold tracking-[0.14em] uppercase text-[#f24b1d]">
               03 · Reels Studio
@@ -492,9 +492,9 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
           </div>
 
           <div className="lg:col-span-7 flex justify-center">
-            <div className="rounded-3xl bg-white border border-black/[0.08] p-6 sm:p-10 w-full flex justify-center">
+            <div className="rounded-2xl sm:rounded-3xl bg-white border border-black/[0.08] p-5 sm:p-10 w-full flex justify-center">
               <div
-                className={`w-[232px] h-[396px] rounded-[30px] border p-5 flex flex-col justify-between relative overflow-hidden shadow-[0_24px_60px_-20px_rgba(11,12,15,0.28)] ${
+                className={`w-[216px] h-[368px] sm:w-[232px] sm:h-[396px] rounded-[28px] sm:rounded-[30px] border p-5 flex flex-col justify-between relative overflow-hidden shadow-[0_24px_60px_-20px_rgba(11,12,15,0.28)] ${
                   reelTpl === 'sand'
                     ? 'bg-[#f4f1ea] text-[#111214] border-black/15'
                     : reelTpl === 'clear'
@@ -513,7 +513,7 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
                     : reelTpl === 'obsidian' || reelTpl === 'corner' || reelTpl === 'split'
                       ? {
                           backgroundImage:
-                            'linear-gradient(to bottom, rgba(11,12,15,0.58), rgba(11,12,15,0.9)), url(https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/14/6331/2615)',
+                            'linear-gradient(to bottom, rgba(11,12,15,0.58), rgba(11,12,15,0.9)), url(https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/14/6332/2617)',
                           backgroundSize: 'cover',
                           backgroundPosition: 'center',
                         }
@@ -567,53 +567,53 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
       </section>
 
       {/* Architectural Specification Strip */}
-      <section className="bg-white border-t border-black/[0.08] py-16">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 grid grid-cols-2 lg:grid-cols-4 gap-8">
+      <section className="bg-white border-t border-black/[0.08] py-12 sm:py-16">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 grid grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
           <div>
             <div className="text-xs font-medium text-[#5c616d]">Package</div>
-            <div className="font-display text-3xl font-bold text-[#0b0c0f] mt-1">16 MB</div>
+            <div className="font-display text-2xl sm:text-3xl font-bold text-[#0b0c0f] mt-1">16 MB</div>
             <div className="text-xs text-[#4e535e] mt-1">Signed Android APK · Silent OTA</div>
           </div>
           <div>
             <div className="text-xs font-medium text-[#5c616d]">Accounts</div>
-            <div className="font-display text-3xl font-bold text-[#0b0c0f] mt-1">None</div>
+            <div className="font-display text-2xl sm:text-3xl font-bold text-[#0b0c0f] mt-1">None</div>
             <div className="text-xs text-[#4e535e] mt-1">100% local IndexedDB storage</div>
           </div>
           <div>
             <div className="text-xs font-medium text-[#5c616d]">Sports &amp; Routing</div>
-            <div className="font-display text-3xl font-bold text-[#0b0c0f] mt-1">Run &amp; Cycle</div>
+            <div className="font-display text-2xl sm:text-3xl font-bold text-[#0b0c0f] mt-1">Run &amp; Cycle</div>
             <div className="text-xs text-[#4e535e] mt-1">VIBGYOR multi-route pathfinder</div>
           </div>
           <div>
             <div className="text-xs font-medium text-[#5c616d]">Portable Exports</div>
-            <div className="font-display text-3xl font-bold text-[#0b0c0f] mt-1">GPX · JSON</div>
+            <div className="font-display text-2xl sm:text-3xl font-bold text-[#0b0c0f] mt-1">GPX · JSON</div>
             <div className="text-xs text-[#4e535e] mt-1">GeoJSON, GPX 1.1 &amp; Reels PNG</div>
           </div>
         </div>
       </section>
 
       {/* Concluding Gallery Download Band */}
-      <section className="bg-[#f7f7f5] border-t border-black/[0.08] py-20 sm:py-28 px-5 sm:px-8 text-center">
+      <section className="bg-[#f7f7f5] border-t border-black/[0.08] py-16 sm:py-28 px-4 sm:px-8 text-center">
         <div className="max-w-3xl mx-auto">
-          <h2 className="font-display text-4xl sm:text-6xl font-bold tracking-[-0.04em] leading-[0.98] text-[#0b0c0f]">
+          <h2 className="font-display text-[34px] sm:text-6xl font-bold tracking-[-0.04em] leading-[1.02] sm:leading-[0.98] text-[#0b0c0f]">
             Ready when you step outside.
           </h2>
-          <p className="text-base text-[#4e535e] mt-4 max-w-md mx-auto">
+          <p className="text-[15px] sm:text-base text-[#4e535e] mt-3.5 sm:mt-4 max-w-md mx-auto">
             Download the Android APK directly or start logging right inside your browser.
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-3 mt-8">
+          <div className="flex flex-col sm:flex-row w-full sm:w-auto items-center justify-center gap-2.5 sm:gap-3 mt-7 sm:mt-8">
             <a
               href="/Stride.apk"
               download="Stride.apk"
               onClick={handleDownloadApk}
-              className="h-12 px-8 rounded-full bg-[#0b0c0f] hover:bg-[#23262e] text-white text-sm font-semibold inline-flex items-center gap-2 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
+              className="h-12 w-full sm:w-auto px-8 rounded-full bg-[#0b0c0f] hover:bg-[#23262e] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
             >
               <Download className="w-4 h-4" />
               <span>Download Stride.apk</span>
             </a>
             <button
               onClick={onOpenWebApp}
-              className="h-12 px-7 rounded-full bg-white hover:bg-[#ededeb] border border-black/[0.14] text-sm font-medium text-[#0b0c0f] inline-flex items-center gap-2 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
+              className="h-12 w-full sm:w-auto px-7 rounded-full bg-white hover:bg-[#ededeb] border border-black/[0.14] text-sm font-medium text-[#0b0c0f] inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
             >
               <span>Open Web App</span>
               <ArrowRight className="w-4 h-4 text-[#5c616d]" />
@@ -623,7 +623,7 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
       </section>
 
       {/* Minimal Gallery Footer */}
-      <footer className="bg-white border-t border-black/[0.08] py-8 px-5 sm:px-8">
+      <footer className="bg-white border-t border-black/[0.08] py-7 sm:py-8 px-4 sm:px-8">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#5c616d]">
           <div className="flex items-center gap-2.5">
             <img src="/icon.svg" alt="Stride" className="w-5 h-5 rounded-md" />
