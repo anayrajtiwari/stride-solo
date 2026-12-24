@@ -1,18 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import {
   ArrowRight,
   ArrowUpRight,
   Check,
   Download,
-  DownloadCloud,
   FileCode2,
   RotateCcw,
   X,
 } from 'lucide-react';
 import { APP_VERSION_FALLBACK } from '../lib/constants';
 import { HeroCanvas } from '../components/landing/HeroCanvas';
-import { LiveMapStage } from '../components/landing/LiveMapStage';
+import { ScreenshotShowcase } from '../components/landing/ScreenshotShowcase';
 
 interface LandingPageProps {
   onOpenWebApp: () => void;
@@ -35,34 +34,6 @@ const WAVE_POINTS = Array.from({ length: 48 }, (_, i) => {
 const SMOOTH_WAVE_D = WAVE_POINTS.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.smoothY.toFixed(1)}`).join(' ');
 const RAW_WAVE_D = WAVE_POINTS.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.rawY.toFixed(1)}`).join(' ');
 
-// Live tile stacks from verified zero-key open servers in src/lib/maps.ts (Golden Gate Park z=14 x=2617 y=6332)
-const TILE_STACKS = [
-  {
-    name: 'Trails · CyclOSM',
-    note: 'Default boot layer',
-    tile: 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/14/2617/6332.png',
-    fallback: 'linear-gradient(135deg,#bfdbfe,#fed7aa)',
-  },
-  {
-    name: 'Topo · OpenTopoMap',
-    note: 'Elevation contours',
-    tile: 'https://a.tile.opentopomap.org/14/2617/6332.png',
-    fallback: 'linear-gradient(135deg,#d1fae5,#fde68a)',
-  },
-  {
-    name: 'Satellite · Esri Imagery',
-    note: 'Aerial recon layer',
-    tile: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/14/6332/2617',
-    fallback: 'linear-gradient(135deg,#14532d,#27272a)',
-  },
-  {
-    name: 'Dark · Carto Obsidian',
-    note: 'Low-glare night mode',
-    tile: 'https://a.basemaps.cartocdn.com/dark_all/14/2617/6332.png',
-    fallback: 'linear-gradient(135deg,#0b0d12,#1e2430)',
-  },
-];
-
 const REEL_TEMPLATES: Array<{ id: ReelTemplate; name: string; tag: string }> = [
   { id: 'obsidian', name: 'Obsidian', tag: 'Matte editorial dark' },
   { id: 'clear', name: 'Clear Alpha', tag: 'Transparent PNG layer' },
@@ -81,29 +52,11 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
 
   // Interactive Chapter states
   const [showRawWave, setShowRawWave] = useState(true);
-  const [cacheState, setCacheState] = useState<'idle' | 'caching' | 'ready'>('idle');
-  const [cachedCount, setCachedCount] = useState(0);
   const [reelTpl, setReelTpl] = useState<ReelTemplate>('obsidian');
   const [replaySeed, setReplaySeed] = useState(0);
 
   const { scrollYProgress } = useScroll({ container: scrollRef });
   const heroShiftY = useTransform(scrollYProgress, [0, 0.25], [0, shouldReduceMotion ? 0 : -24]);
-
-  useEffect(() => {
-    if (cacheState !== 'caching') return;
-    setCachedCount(0);
-    const id = window.setInterval(() => {
-      setCachedCount((n) => {
-        if (n >= 64) {
-          window.clearInterval(id);
-          setCacheState('ready');
-          return 64;
-        }
-        return n + 8;
-      });
-    }, 80);
-    return () => window.clearInterval(id);
-  }, [cacheState]);
 
   const handleDownloadApk = () => {
     setDownloaded(true);
@@ -120,8 +73,6 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
       // Clipboard API unavailable
     }
   };
-
-  const cacheProgressPct = useMemo(() => Math.round((cachedCount / 64) * 100), [cachedCount]);
 
   return (
     <div
@@ -140,14 +91,11 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
           </a>
 
           <nav aria-label="Primary" className="hidden md:flex items-center gap-8 text-[13px] font-medium text-[#545863]">
-            <a href="#live-map" className="hover:text-[#0b0c0f] transition-colors">
-              Live Map
+            <a href="#screenshots" className="hover:text-[#0b0c0f] transition-colors">
+              Screenshots
             </a>
             <a href="#signal-chapter" className="hover:text-[#0b0c0f] transition-colors">
               Signal
-            </a>
-            <a href="#offline-chapter" className="hover:text-[#0b0c0f] transition-colors">
-              Offline Maps
             </a>
             <a href="#reels-chapter" className="hover:text-[#0b0c0f] transition-colors">
               Reels Studio
@@ -280,10 +228,8 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
           </AnimatePresence>
         </motion.div>
 
-        {/* Live Interactive MapLibre Stage */}
-        <div id="live-map" className="relative z-10 max-w-6xl mx-auto px-3 sm:px-8 pb-14 sm:pb-28">
-          <LiveMapStage />
-        </div>
+        {/* Real App Screenshot Showcase */}
+        <ScreenshotShowcase />
       </section>
 
       {/* Chapter 01 — Signal Integrity */}
@@ -359,100 +305,15 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
         </div>
       </section>
 
-      {/* Chapter 02 — Offline Cartography */}
-      <section
-        id="offline-chapter"
-        className="bg-white border-t border-black/[0.08] py-14 sm:py-28"
-      >
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-16 items-center">
-          {/* Interactive Tile Gallery */}
-          <div className="lg:col-span-7 order-2 lg:order-1 space-y-3.5 sm:space-y-4">
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
-              {TILE_STACKS.map((layer) => (
-                <div
-                  key={layer.name}
-                  className="rounded-2xl border border-black/[0.08] overflow-hidden bg-[#f7f7f5]"
-                >
-                  <div
-                    className="h-28 sm:h-40 relative overflow-hidden"
-                    style={{ background: layer.fallback }}
-                  >
-                    <img
-                      src={layer.tile}
-                      alt={layer.name}
-                      loading="lazy"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="px-3 sm:px-3.5 py-2 sm:py-2.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-0.5">
-                    <span className="text-xs font-semibold text-[#0b0c0f] truncate">{layer.name}</span>
-                    <span className="text-[11px] text-[#5c616d] truncate">{layer.note}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="rounded-2xl bg-[#f7f7f5] border border-black/[0.08] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex-1 space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#0b0c0f]">IndexedDB offline tile store</span>
-                  <span className="font-mono-num text-[#5c616d]">
-                    {cacheState === 'ready'
-                      ? '64 / 64 tiles pinned'
-                      : cacheState === 'caching'
-                        ? `${cacheProgressPct}%`
-                        : 'Zero API keys'}
-                  </span>
-                </div>
-                <div className="h-1.5 rounded-full bg-black/[0.08] overflow-hidden">
-                  <div
-                    className="h-full bg-[#0b0c0f] transition-all duration-150"
-                    style={{ width: cacheState === 'idle' ? '0%' : `${cacheProgressPct}%` }}
-                  />
-                </div>
-              </div>
-              <button
-                onClick={() => setCacheState(cacheState === 'ready' ? 'idle' : 'caching')}
-                className="shrink-0 h-10 px-4 rounded-full bg-[#0b0c0f] hover:bg-[#23262e] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f24b1d]"
-              >
-                {cacheState === 'ready' ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Offline Ready</span>
-                  </>
-                ) : (
-                  <>
-                    <DownloadCloud className="w-3.5 h-3.5" />
-                    <span>{cacheState === 'caching' ? 'Pinning tiles…' : 'Pin Viewport Offline'}</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-
-          <div className="lg:col-span-5 order-1 lg:order-2 space-y-4">
-            <div className="text-xs font-semibold tracking-[0.14em] uppercase text-[#f24b1d]">
-              02 · Open Cartography
-            </div>
-            <h2 className="font-display text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.06] text-[#0b0c0f]">
-              Ten verified open maps. Zero API keys.
-            </h2>
-            <p className="text-[15px] sm:text-base text-[#4e535e] leading-relaxed">
-              Stride boots directly onto CyclOSM Trails so cycleways, footpaths, and elevation cues appear immediately. Switch freely across Topo, Satellite, Hybrid, Dark, OpenFreeMap vectors, or pin any viewport offline before losing signal.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Chapter 03 — Post-Run Reels Studio */}
+      {/* Chapter 02 — Post-Run Reels Studio */}
       <section
         id="reels-chapter"
-        className="bg-[#f7f7f5] border-t border-black/[0.08] py-14 sm:py-28"
+        className="bg-white border-t border-black/[0.08] py-14 sm:py-28"
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-16 items-center">
           <div className="lg:col-span-5 space-y-5">
             <div className="text-xs font-semibold tracking-[0.14em] uppercase text-[#f24b1d]">
-              03 · Reels Studio
+              02 · Reels Studio
             </div>
             <h2 className="font-display text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.06] text-[#0b0c0f]">
               Story-grade exports without third-party clutter.
@@ -492,7 +353,7 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
           </div>
 
           <div className="lg:col-span-7 flex justify-center">
-            <div className="rounded-2xl sm:rounded-3xl bg-white border border-black/[0.08] p-5 sm:p-10 w-full flex justify-center">
+            <div className="rounded-2xl sm:rounded-3xl bg-[#f7f7f5] border border-black/[0.08] p-5 sm:p-10 w-full flex justify-center">
               <div
                 className={`w-[216px] h-[368px] sm:w-[232px] sm:h-[396px] rounded-[28px] sm:rounded-[30px] border p-5 flex flex-col justify-between relative overflow-hidden shadow-[0_24px_60px_-20px_rgba(11,12,15,0.28)] ${
                   reelTpl === 'sand'
@@ -567,7 +428,7 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
       </section>
 
       {/* Architectural Specification Strip */}
-      <section className="bg-white border-t border-black/[0.08] py-12 sm:py-16">
+      <section className="bg-[#f7f7f5] border-t border-black/[0.08] py-12 sm:py-16">
         <div className="max-w-6xl mx-auto px-4 sm:px-8 grid grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
           <div>
             <div className="text-xs font-medium text-[#5c616d]">Package</div>
@@ -593,7 +454,7 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
       </section>
 
       {/* Concluding Gallery Download Band */}
-      <section className="bg-[#f7f7f5] border-t border-black/[0.08] py-16 sm:py-28 px-4 sm:px-8 text-center">
+      <section className="bg-white border-t border-black/[0.08] py-16 sm:py-28 px-4 sm:px-8 text-center">
         <div className="max-w-3xl mx-auto">
           <h2 className="font-display text-[34px] sm:text-6xl font-bold tracking-[-0.04em] leading-[1.02] sm:leading-[0.98] text-[#0b0c0f]">
             Ready when you step outside.
@@ -623,7 +484,7 @@ export function LandingPage({ onOpenWebApp }: LandingPageProps) {
       </section>
 
       {/* Minimal Gallery Footer */}
-      <footer className="bg-white border-t border-black/[0.08] py-7 sm:py-8 px-4 sm:px-8">
+      <footer className="bg-[#f7f7f5] border-t border-black/[0.08] py-7 sm:py-8 px-4 sm:px-8">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#5c616d]">
           <div className="flex items-center gap-2.5">
             <img src="/icon.svg" alt="Stride" className="w-5 h-5 rounded-md" />

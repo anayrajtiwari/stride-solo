@@ -32,6 +32,7 @@ function collectFiles(dir, out = []) {
     const full = join(dir, name);
     const st = statSync(full);
     if (st.isDirectory()) {
+      if (dir === distDir && name === 'screenshots') continue;
       collectFiles(full, out);
     } else {
       if (dir === distDir && (name === 'ota-bundle.zip' || name === 'ota-manifest.json')) continue;

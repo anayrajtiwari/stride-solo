@@ -38,11 +38,17 @@
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
       ]
+    },
+    {
+      "source": "/screenshots/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
     }
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/|offline-tiles/|Stride\\.apk|sw\\.js|manifest\\.json|ota-manifest\\.json|ota-bundle\\.zip|icon\\.svg).*)",
+      "source": "/((?!assets/|offline-tiles/|screenshots/|Stride\\.apk|sw\\.js|manifest\\.json|ota-manifest\\.json|ota-bundle\\.zip|icon\\.svg).*)",
       "destination": "/index.html"
     }
   ]
