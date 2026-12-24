@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { BarChart3, ListChecks, Navigation, Settings } from 'lucide-react';
 import type { ActivityType, AppSettings, MapLayerId, NavTab, RunRecord } from './types';
 import { clearAllRuns, deleteRun, loadAllRuns, loadSettings, saveRun, saveSettings } from './lib/db';
 import { seedBundledOfflineRegions, setAutoTileCaching } from './lib/offline-maps';
+import { initSilentAutoUpdate } from './lib/silent-ota';
 import { useTracker } from './hooks/useTracker';
 import { RecordView } from './views/RecordView';
 import { RunsView } from './views/RunsView';
@@ -43,6 +44,13 @@ export function App() {
 
   useEffect(() => {
     void seedBundledOfflineRegions();
+  }, []);
+
+  const isIdleRef = useRef(true);
+  isIdleRef.current = tracker.state.status === 'idle';
+
+  useEffect(() => {
+    return initSilentAutoUpdate(() => isIdleRef.current);
   }, []);
 
   const reloadRuns = useCallback(async () => {

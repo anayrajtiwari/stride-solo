@@ -20,7 +20,7 @@
       ]
     },
     {
-      "source": "/(manifest.json|update-manifest.json)",
+      "source": "/(manifest.json|ota-manifest.json|ota-bundle.zip)",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
       ]
@@ -33,6 +33,9 @@
     }
   ],
   "rewrites": [
-    { "source": "/((?!assets/|offline-tiles/|sw\\.js|manifest\\.json|update-manifest\\.json|icon\\.svg).*)", "destination": "/index.html" }
+    {
+      "source": "/((?!assets/|offline-tiles/|sw\\.js|manifest\\.json|ota-manifest\\.json|ota-bundle\\.zip|icon\\.svg).*)",
+      "destination": "/index.html"
+    }
   ]
 }

@@ -1,7 +1,8 @@
-name: Release Build & Auto-Update Publish
+name: Build Stride APK & OTA Bundle
 
 on:
   push:
+    branches: [main]
     tags:
       - 'v*'
   workflow_dispatch:
@@ -10,7 +11,7 @@ permissions:
   contents: write
 
 jobs:
-  build-and-release:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -31,11 +32,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Type-check and build web bundle
+      - name: Type-check and build web + OTA bundle
         run: npm run typecheck && npm run build
 
-      - name: Sync Capacitor Android project
-        run: npx cap sync android
+      - name: Sync Capacitor Android
+        run: npm run cap:sync
 
       - name: Build Android APK
         working-directory: android
@@ -43,18 +44,16 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Rename APK and generate update-manifest.json
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
+      - name: Package artifacts
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk "StrideSolo-${RELEASE_TAG}.apk"
-          node scripts/generate-manifest.mjs
+          cp android/app/build/outputs/apk/debug/app-debug.apk "Stride-${{ github.ref_name }}.apk"
 
-      - name: Publish GitHub Release
+      - name: Publish GitHub Release on tag
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/v')
         with:
           files: |
-            StrideSolo-${{ github.ref_name }}.apk
-            update-manifest.json
+            Stride-${{ github.ref_name }}.apk
+            dist/ota-bundle.zip
+            dist/ota-manifest.json
           generate_release_notes: true

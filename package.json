@@ -6,10 +6,10 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/build-ota-bundle.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "cap:sync": "npx cap sync android",
+    "cap:sync": "npx cap sync android && rm -f android/app/src/main/assets/public/ota-bundle.zip",
     "cap:build": "npm run build && npx cap sync android",
     "manifest": "node scripts/generate-manifest.mjs"
   },

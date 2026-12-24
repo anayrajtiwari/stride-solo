@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.stridesolo.app',
-  appName: 'StrideSolo',
+  appName: 'Stride',
   webDir: 'dist',
   server: {
     androidScheme: 'https',
